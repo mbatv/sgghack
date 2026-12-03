@@ -1,34 +1,82 @@
-# sgghack
+# Elfred: the Naughty or Nice List
 
-Arctic Express Hackathon 2026, main track (CREEM × Keenable).
+**Due diligence on any pitch deck in minutes, then a watch on the company that never sleeps.**
 
-## Layout
+Elfred reads a startup's pitch deck and checks every claim against the open web and the company's own website history. Each claim ends up **verified, contradicted or unverified**, and every finding links to its source. Press **Watch** and Elfred keeps re-checking the company's pricing, positioning and customer pages. When something quietly changes, you see the before and after, and can buy a signed, dated receipt for it.
+
+Built in one day at the **Arctic Express Hackathon 2026** (main track: CREEM × Keenable).
+
+> In Christmas mode it's Santa's list: claims are *Nice*, *Naughty* or *Check twice*. In plain mode it speaks VC.
+
+**Live demo:** https://elfred-omega.vercel.app (runs on demo data)
+
+---
+
+## What it does
+
+| | |
+|---|---|
+| **1. Check a deck (one-off)** | Upload a PDF and the company URL. Claude extracts the claims (traction, customers, team, funding, product, market), Keenable searches and fetches evidence for each, and Keenable Time Machine compares the company's own pages with 6 and 12 months ago. The result is a live report with a verdict, a score out of 100 and a source for every finding. |
+| **2. Keep watching (subscription)** | Watch a company and Elfred keeps checking its pricing, positioning and customer pages. A change shows up dated, with quoted before/after text, and re-flags any deck claim it contradicts (*"deck says 40 customers, the site went from 40 logos to 12 in March"*). |
+| **3. Receipts** | One credit buys a signed receipt for a change: page, capture times, content hashes, source and signature. |
+| **4. Live mode (bonus)** | A laptop listens to the pitch meeting, and verdicts appear on **Meta Ray-Ban Display** glasses while the founder is still talking. |
+
+**Who it's for:** angels, scouts and small funds without an analyst, and founders who want to see what investors will see.
+
+## How the sponsors are used
+
+- **Keenable:** search and fetch for claim evidence, **Time Machine** for website history (the core "quiet changes" signal), and **Monitors** to watch companies over time.
+- **CREEM:** checkout for one-off reports and packs, the Watchlist subscription and receipt credits, with webhooks granting credits. A failed scan refunds its credit automatically.
+- **Claude** (`claude-opus-5-5`): reads the PDF, extracts claims and judges the evidence.
+
+## Pricing
+
+| Product | Price |
+|---|---|
+| Single report | €15 |
+| Founder self-check | €29 |
+| Investor pack (10 reports) | €99 |
+| Watchlist (up to 25 companies) | €29 / month |
+| Receipt pack | €9 for 10 (TBC) |
+| Live meeting | €49 |
+
+## Demo flow
+
+1. Upload the demo deck and watch the report stream in, with claims flipping to verified or contradicted.
+2. Open a contradicted claim to see its source, then the website history ("40 logos → 12").
+3. Press **Watch**, pay with CREEM (test card `4111 1111 1111 1111`) and the company lands on the watchlist.
+4. On stage: change a price in our **demo shop** (`/shop`), run the monitor, and the row flips to **NAUGHTY** with the before/after. Then get the receipt.
+
+---
+
+## Repo layout
 
 ```
 apps/
-  web/       React + Vite + TS frontend   → http://localhost:5173
-  api/       Hono (Node) + TS backend     → http://localhost:8787
-  mobile/    phone app (not started)
-  glasses/   smart-glasses app (not started)
+  web/       React + Vite + TS: the site (report, watchlist, receipts, live mode)
+  api/       Hono + TS backend (currently a replay server implementing the contract)
+  glasses/   Ray-Ban Display lens web app (600×600, shows live verdicts)
+  mobile/    phone app (placeholder)
 packages/
   shared/    types and API contract shared by every app (@sgg/shared)
+docs/        Keenable, CREEM and backend notes, glasses research, design notes
 ```
 
-The web dev server proxies `/api/*` to the API, so the frontend always calls relative `/api/...` URLs.
+The API contract lives in `packages/shared/src/`: `index.ts` for deck scans and live mode, `watch.ts` for the watchlist and receipts. Both list every endpoint.
 
-## Setup
+## Run it
 
 ```bash
 npm install
-cp apps/api/.env.example apps/api/.env   # fill in keys (never commit .env)
-npm run dev                              # runs api + web together
+cp apps/api/.env.example apps/api/.env   # keys: ANTHROPIC, KEENABLE, CREEM (never commit .env)
+npm run dev                              # api :8787 + web :5173
 ```
 
-Or run one side only: `npm run dev:web` / `npm run dev:api`.
+- `http://localhost:5173/?mock=1` runs the whole UI on demo data, no backend needed.
+- `?replay=demo` replays a saved scan, which is the offline fallback for the stage.
+- Glasses lens: `npm run dev -w glasses` then open `http://localhost:5174/?mock=1`.
 
-## Working split
+## Working together
 
-- **UI**: work in `apps/web` only.
-- **Backend**: work in `apps/api` only; add routes under `/api/...`.
-- Agree on request/response shapes before building; mock in the UI until the endpoint exists.
-- Branch per feature, small PRs into `main`.
+- UI in `apps/web`, backend in `apps/api`. Change shapes only in `packages/shared`, in one commit.
+- `git add` only your own paths, then `git pull --rebase` before pushing.
