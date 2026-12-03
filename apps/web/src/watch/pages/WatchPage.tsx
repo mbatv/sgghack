@@ -37,7 +37,8 @@ function tone(c: Company) {
 
 function headline(c: Company): string {
   if (c.status.kind === 'backfilling') return 'Collecting snapshots…'
-  if (c.status.kind === 'nice') return `No silent changes for ${daysSince(c.status.since)} days`
+  if (c.status.kind === 'naughty' && c.verdict) return c.verdict.reason
+  if (c.status.kind === 'nice') return `No verified Naughty findings for ${daysSince(c.status.since)} days`
   if (!c.latest) return 'Changed'
   const { before, after, category } = c.latest
   const hasBefore = before && before.trim() !== '—' && before.trim() !== '-'

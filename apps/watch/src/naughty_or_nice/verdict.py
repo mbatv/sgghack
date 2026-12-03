@@ -2,8 +2,7 @@
 
   coverage    = months with at least one usable snapshot / months asked for, averaged over the company's pages
   check_twice if coverage is below the minimum ("Check it Twice"): we never guess
-  naughty     if a confirmed naughty event happened in the last `window_days`, or an unconfirmed one is the
-              newest thing we know (the live flip)
+  naughty     if a verified naughty event happened in the last `window_days`
   nice        otherwise
   nice streak = whole months since the last naughty event (or since history starts)
 """
@@ -59,7 +58,7 @@ def verdict(events: list[dict], page_coverages: list[tuple[int, int]], *, histor
     ratios = [c / w for c, w in page_coverages if w]
     cov = sum(ratios) / len(ratios) if ratios else 0.0
 
-    naughty = sorted((e for e in events if e["label"] == "naughty"), key=lambda e: e["occurred_at"])
+    naughty = sorted((e for e in events if e["label"] == "naughty" and not e.get("provisional") and _parse(e["occurred_at"]) <= now), key=lambda e: e["occurred_at"])
     last_naughty = naughty[-1] if naughty else None
     streak_from = _parse(last_naughty["occurred_at"]) if last_naughty else (_parse(history_start) if history_start else now)
     streak = months_between(streak_from, now)
@@ -68,8 +67,7 @@ def verdict(events: list[dict], page_coverages: list[tuple[int, int]], *, histor
         return Verdict("check_twice", cov, streak, f"Check it Twice: only {cov:.0%} of months have verified facts", last_naughty and last_naughty["occurred_at"])
 
     if last_naughty and _parse(last_naughty["occurred_at"]) >= now - timedelta(days=window_days):
-        state = "unconfirmed" if last_naughty.get("provisional") else "confirmed"
-        return Verdict("naughty", cov, 0, f"{last_naughty['reason']} ({state}, {last_naughty['occurred_at'][:10]})", last_naughty["occurred_at"])
+        return Verdict("naughty", cov, 0, f"{last_naughty['reason']} (verified, {last_naughty['occurred_at'][:10]})", last_naughty["occurred_at"])
 
     if last_naughty:
         reason = f"Nice for {streak} month{'s' if streak != 1 else ''} since: {last_naughty['reason']}"

@@ -103,7 +103,7 @@ export function WatchCompany() {
   const s = company.status
   const streak =
     s.kind === 'nice'
-      ? `No silent changes for ${daysSince(s.since)} days`
+      ? `No verified Naughty findings for ${daysSince(s.since)} days`
       : s.kind === 'backfilling'
         ? 'Collecting snapshots from the Time Machine'
         : `Last change ${shortDate(s.on)}`

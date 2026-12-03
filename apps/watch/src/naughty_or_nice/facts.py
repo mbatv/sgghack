@@ -71,7 +71,8 @@ class Promise(BaseModel):
     quote: str = Field(description="Verbatim text from the page that makes the commitment. Copy it exactly.")
     deadline_text: str | None = Field(description="The timing exactly as written, e.g. 'Q3 2025', 'next month', 'coming soon', 'this year'; null if none.")
     deadline: str | None = Field(description="That timing as a calendar date YYYY-MM-DD (end of the period), worked out from the capture date given; null if no timing is stated or it is only 'soon'.")
-    category: Literal["launch", "feature", "expansion", "availability", "metric", "other"]
+    category: Literal["launch", "feature", "expansion", "availability", "metric", "other", "price_pledge",
+                      "employee_disclosure", "partner_disclosure"]
 
 
 class PageDate(BaseModel):

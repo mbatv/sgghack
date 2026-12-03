@@ -99,7 +99,7 @@ async def _analyse_page(db: Database, extractor: Extractor, page_id: int, *, sou
     with db.tx() as conn:
         keep = [e.fingerprint for e in events]
         placeholders = ",".join("?" * len(keep)) or "''"
-        conn.execute(f"DELETE FROM events WHERE page_id = ? AND fingerprint NOT IN ({placeholders})", (page_id, *keep))
+        conn.execute(f"DELETE FROM events WHERE page_id = ? AND kind != 'promises' AND fingerprint NOT IN ({placeholders})", (page_id, *keep))
         for e in events:
             conn.execute(
                 "INSERT INTO events (company_id, page_id, kind, event_type, label, reason, occurred_at, before_snapshot_id, "

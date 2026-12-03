@@ -1,7 +1,6 @@
 // The Naughty or Nice List: contract for the watch-list product (see naughty-or-nice-ux.md).
 // list > company > signal > event > receipt. Served for real by apps/watch (the engine); every change carries
-// quoted source text. Verdicts: Nice, Naughty (concrete moves: price up, plan/free tier/customer removed, headcount
-// down, promise missed or quietly dropped) and Check it Twice (not enough verified history, or an unclear change).
+// quoted source text. A Naughty verdict requires a verified material breach or disclosure issue.
 
 export type SignalId = 'pricing' | 'positioning' | 'customers' | 'team' | 'promises'
 
@@ -17,6 +16,7 @@ export type EventCategory =
   | 'price_up'
   | 'price_down'
   | 'plan_removed'
+  | 'price_not_shown'
   | 'plan_added'
   | 'free_tier_removed'
   | 'customer_removed'
@@ -28,27 +28,35 @@ export type EventCategory =
   | 'promise_missed'
   | 'promise_dropped'
   | 'promise_overdue'
+  | 'promise_unrealistic'
+  | 'price_pledge_breached'
+  | 'employee_misrepresented'
+  | 'partner_disappeared'
   | 'unclear'
 
-// A major change breaks a Nice streak. The rest are shown but don't break it.
-export const MAJOR_CATEGORIES: EventCategory[] = ['price_up', 'plan_removed', 'free_tier_removed', 'customer_removed',
-  'headcount_down', 'promise_missed', 'promise_dropped']
+export const MAJOR_CATEGORIES: EventCategory[] = ['price_pledge_breached', 'promise_missed', 'promise_unrealistic',
+  'employee_misrepresented', 'partner_disappeared']
 
 export const CATEGORY_LABEL: Record<EventCategory, string> = {
   price_up: 'Price up',
   price_down: 'Price cut',
   plan_removed: 'Plan removed',
+  price_not_shown: 'Price no longer shown',
   plan_added: 'New plan',
   free_tier_removed: 'Free tier removed',
-  customer_removed: 'Customer removed',
+  customer_removed: 'Customer or partner delisted',
   customer_added: 'New customer',
   repositioned: 'Repositioned',
   headcount_down: 'Headcount down',
   headcount_up: 'Headcount up',
   promise_kept: 'Promise kept',
-  promise_missed: 'Promise missed',
-  promise_dropped: 'Promise dropped',
-  promise_overdue: 'Promise overdue',
+  promise_missed: 'Material underdelivery',
+  promise_dropped: 'Promise delisted',
+  promise_overdue: 'Promise outcome unverified',
+  promise_unrealistic: 'Unrealistic commitment',
+  price_pledge_breached: 'Price guarantee breached',
+  employee_misrepresented: 'Employee disclosure contradicted',
+  partner_disappeared: 'Material partnership change',
   unclear: 'Check it Twice',
 }
 
@@ -117,7 +125,8 @@ export interface CompanyPromise {
   madeOn: string // ISO date
   deadline: string | null
   deadlineText: string | null // as written: "Q3 2025", "coming soon"
-  status: 'pending' | 'kept' | 'missed' | 'dropped' | 'overdue'
+  status: 'pending' | 'kept' | 'missed' | 'dropped' | 'overdue' | 'unclear' | 'unrealistic'
+    | 'price_breached' | 'employee_misrepresented' | 'partner_disappeared'
   evidence: { url: string; date: string; quote: string; kind: string }[]
 }
 
@@ -148,7 +157,7 @@ export const RANGE_OPTIONS: { value: HistoryRange; label: string }[] = [
 ]
 
 export const GRANULARITY_OPTIONS: { value: Granularity; label: string; note: string }[] = [
-  { value: 'major', label: 'Major only', note: 'Price up, plan or free tier removed, customer removed' },
+  { value: 'major', label: 'Major only', note: 'Verified breaches and material disclosure issues' },
   { value: 'all', label: 'All changes', note: 'Also price cuts, new plans, new customers, repositioning' },
   { value: 'every_snapshot', label: 'Every snapshot', note: 'All changes, plus a line for each snapshot taken' },
 ]

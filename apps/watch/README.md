@@ -27,17 +27,11 @@ Set a password in changedetection.io's settings before exposing the server: `/no
 
 ## How it decides
 
-| Signal | Naughty | Nice | Neutral |
-| --- | --- | --- | --- |
-| Pricing | price up, plan removed, free tier removed, free plan now paid, price hidden | price down, free tier added, plan now free, price published | plan added, plan renamed, billing changed |
-| Customers | customer removed | customer added | sharp unconfirmed drop (needs a re-check) |
-| Homepage | second change of message within 180 days | | new message |
-
-* A company is **Naughty** if a naughty event happened in the last 90 days, **Nice** otherwise, and **Not enough
-  history** if under 30% of months since January 2025 have a capture.
-* Every fact must quote the page, and the quote must be on the page and contain the value. Anything else is dropped.
-* Gaps are never removals. One-month blips are suppressed. Renames are not removals. The newest change is
-  "unconfirmed" until the next check agrees.
+- **Naughty** requires a verified, material finding in the last 90 days. The engine checks explicit commitments for underdelivery or feasibility constraints that existed when the promise was made. It also checks material employee disclosures and claimed partnerships against dated evidence.
+- Price increases and moves from free to paid are neutral unless dated evidence shows a breach of an explicit prior price guarantee. The affected plan, customer group, price terms, effective date and exceptions must match the guarantee.
+- Plan removals, price listings, headline edits, logo removals and changes in LinkedIn headcount can appear in the timeline. A missing page, logo or profile alone cannot establish concealment or the end of a partnership.
+- **Nice** means the verified history has no recent Naughty finding. **Check it Twice** means fewer than 30% of the requested months have verified facts. Ambiguous leads leave the streak intact.
+- Every finding cites source text. One-snapshot blips are suppressed and the latest observed change stays provisional until another capture agrees.
 
 ## Money rules
 

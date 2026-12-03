@@ -7,8 +7,6 @@ from naughty_or_nice.textmatch import name_key
 
 NAMES = ["Starter", "Pro", "Team", "Business", "Scale", "Enterprise"]
 CUSTOMERS = ["Acme", "Globex", "Initech", "Umbrella", "Hooli", "Stark", "Wayne", "Tyrell"]
-NAUGHTY_TYPES = {"plan_removed", "free_tier_removed", "free_plan_now_paid", "price_hidden", "price_increase",
-                 "customer_removed", "positioning_churn"}
 
 plan_st = st.builds(
     lambda name, amount, period, pct: {"key": name_key(name), "name": name, "amount": amount, "currency": "EUR",
@@ -42,8 +40,7 @@ def check_invariants(kind, snaps, events):
     assert len(fps) == len(set(fps)), "duplicate events"
     for e in events:
         assert e.label in ("naughty", "nice", "neutral")
-        if e.label == "naughty":
-            assert e.event_type in NAUGHTY_TYPES, e.event_type
+        assert e.label != "naughty", e.event_type
         assert e.after_ref in usable_refs, "event after a gap snapshot"
         assert e.before_ref in usable_refs or e.before_ref is None
         assert e.before_ref is None or e.before_ref < e.after_ref

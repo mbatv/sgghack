@@ -118,23 +118,23 @@ def test_add_company_backfills_into_watch_history(stack):
     assert watch.history_n >= len(history())  # the past is in changedetection.io's own history (and diff pages)
     assert watch.get("fetch_backend") == "html_keenable"
     ev = wait_for(lambda: r.db.all("SELECT * FROM events WHERE company_id = 'acme'"))
-    assert [(e["event_type"], e["label"], e["occurred_at"][:7]) for e in ev] == [("price_increase", "naughty", "2025-03")]
+    assert [(e["event_type"], e["label"], e["occurred_at"][:7]) for e in ev] == [("price_increase", "neutral", "2025-03")]
     status = c.get("/non/c/acme/status.json").get_json()
-    assert status["verdict"]["status"] == "nice"  # the rise was long ago: nice streak since
-    assert status["verdict"]["nice_streak_months"] >= 20
+    assert status["verdict"]["status"] == "nice"
+    assert status["verdict"]["last_naughty_at"] is None
     html = c.get("/non/c/acme").get_data(as_text=True)
     assert "€49" in html and "€59" in html  # before and after receipts are shown
 
 
-def test_live_change_flips_to_naughty_on_check_now(stack):
+def test_live_plan_removal_stays_neutral_on_check_now(stack):
     c, r, f = stack.client, stack.r, stack.f
     wait_for(lambda: f.keenable.reads >= 1)  # first live read after onboarding went through the Keenable fetcher
     f.keenable.live = "# Pricing\n\nStarter: Free\n"  # Pro disappears
     assert c.post("/non/c/acme/check").status_code == 302
     assert "mon_1" in f.keenable.monitors.triggered
-    v = wait_for(lambda: (j := c.get("/non/c/acme/status.json").get_json())["verdict"]["status"] == "naughty" and j)
-    assert "Pro" in v["verdict"]["reason"] and "unconfirmed" in v["verdict"]["reason"]
-    row = r.db.one("SELECT * FROM events WHERE event_type = 'plan_removed'")
+    row = wait_for(lambda: r.db.one("SELECT * FROM events WHERE event_type = 'plan_removed'"))
+    assert row["label"] == "neutral"
+    assert c.get("/non/c/acme/status.json").get_json()["verdict"]["status"] == "nice"
     assert row["provisional"] == 1 and json.loads(row["before_json"])["name"] == "Pro"
     # A second click within 30 seconds is refused: every check is a paid Keenable read.
     assert c.post("/non/c/acme/check").status_code == 429
@@ -237,7 +237,7 @@ def test_web_contract(stack):
     assert co["company"]["status"]["kind"] in ("nice", "naughty", "unclear", "changed")
     assert {t["signal"] for t in co["company"]["tracked"]} == {"pricing"}
     ev = next(e for e in co["events"] if e["category"] == "price_up")
-    assert ev["beforeQuote"] and ev["afterQuote"] and ev["major"]
+    assert ev["beforeQuote"] and ev["afterQuote"] and not ev["major"] and ev["label"] == "neutral"
     assert c.get("/api/me", headers=h).get_json() == {"credits": 3, "watchlist": False}
     r1 = c.post("/api/receipts", json={"eventId": ev["id"]}, headers=h).get_json()
     assert r1["category"] == "price_up" and r1["signature"] and r1["hashAfter"]

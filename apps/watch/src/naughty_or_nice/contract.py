@@ -33,15 +33,17 @@ SIGNAL = {"pricing": "pricing", "homepage": "positioning", "customers": "custome
           "promises": "promises"}
 CATEGORY = {
     "price_increase": "price_up", "free_plan_now_paid": "price_up", "price_decrease": "price_down", "plan_now_free": "price_down",
-    "plan_removed": "plan_removed", "price_hidden": "plan_removed", "free_tier_removed": "free_tier_removed",
+    "plan_removed": "plan_removed", "price_hidden": "price_not_shown", "free_tier_removed": "free_tier_removed",
     "plan_added": "plan_added", "free_tier_added": "plan_added", "price_published": "plan_added",
     "customer_removed": "customer_removed", "customer_added": "customer_added",
     "repositioned": "repositioned", "positioning_churn": "repositioned",
     "headcount_down": "headcount_down", "headcount_up": "headcount_up",
     "promise_kept": "promise_kept", "promise_missed": "promise_missed", "promise_dropped": "promise_dropped",
-    "promise_overdue": "promise_overdue",
+    "promise_overdue": "promise_overdue", "promise_unrealistic": "promise_unrealistic",
+    "price_pledge_breached": "price_pledge_breached", "employee_misrepresented": "employee_misrepresented",
+    "partner_disappeared": "partner_disappeared",
 }  # everything else (renames, billing changes, list shrank, prices not shown) is 'unclear'
-MAJOR = {"price_up", "plan_removed", "free_tier_removed", "customer_removed", "headcount_down", "promise_missed", "promise_dropped"}
+MAJOR = {"price_pledge_breached", "promise_missed", "promise_unrealistic", "employee_misrepresented", "partner_disappeared"}
 DEMO_ID = "northpole"
 DEMO_PLANS = [{"name": "Reindeer day pass", "price": "€49"}, {"name": "Sleigh weekend", "price": "€199"}]
 
@@ -134,10 +136,14 @@ def to_event(e: dict, company: dict, page_url: str) -> dict:
     b, a = _snap(e.get("before_snapshot_id")), _snap(e.get("after_snapshot_id"))
     before, after = e.get("before"), e.get("after")
     kind = e["kind"]
+    signal = {"price_pledge_breached": "pricing", "employee_misrepresented": "team",
+              "partner_disappeared": "customers"}.get(category, SIGNAL.get(kind, "pricing"))
     if kind == "promises":
         before_txt = (before or {}).get("name", "—")
-        after_txt = {"promise_kept": "Kept", "promise_missed": "Missed", "promise_dropped": "Quietly dropped",
-                     "promise_overdue": "Overdue, no evidence"}.get(e["event_type"], "—")
+        after_txt = {"promise_kept": "Kept", "promise_missed": "Material underdelivery", "promise_dropped": "No verified outcome",
+                     "promise_overdue": "Outcome unverified", "promise_unrealistic": "Feasibility contradicted",
+                     "price_pledge_breached": "Price guarantee breached", "employee_misrepresented": "Disclosure contradicted",
+                     "partner_disappeared": "Material partnership change verified"}.get(e["event_type"], "—")
     elif e["event_type"] == "customer_list_shrank":
         before_txt, after_txt = "Customer list", e["reason"]
     else:
@@ -146,11 +152,11 @@ def to_event(e: dict, company: dict, page_url: str) -> dict:
         after_txt = e["reason"]  # changes without a single before/after fact (e.g. every price gone at once)
     return {
         "id": str(e["id"]), "companyId": company["id"], "companyName": company["name"],
-        "signal": SIGNAL.get(kind, "pricing"), "category": category, "major": category in MAJOR,
+        "signal": signal, "category": category, "major": category in MAJOR and e["label"] == "naughty",
         "before": before_txt, "after": after_txt,
         "beforeQuote": (before or {}).get("quote", ""), "afterQuote": (after or {}).get("quote", ""),
         "beforeCapturedAt": (b["acquired_at"] if b else (before or {}).get("first_seen") or e["occurred_at"]),
-        "afterCapturedAt": (a["acquired_at"] if a else e["occurred_at"]),
+        "afterCapturedAt": (a["acquired_at"] if a else (after or {}).get("date") or e["occurred_at"]),
         "source": "time_machine" if (a or b) and (a or b)["source"] == "time_machine" else "watch",
         "url": (after or {}).get("url") or page_url,
         "reason": e["reason"], "label": e["label"], "provisional": bool(e.get("provisional")),
@@ -166,7 +172,8 @@ def to_company(view: dict) -> dict:
     if pending and pages:
         status = {"kind": "backfilling", "progress": round(1 - len(pending) / len(pages), 2)}
     elif v["status"] == "naughty":
-        last = next((e for e in events if e["label"] == "naughty"), None)
+        last = next((ev for e, ev in zip(view["events"], events, strict=True)
+                     if ev["major"] and not ev["provisional"] and e["occurred_at"] == v["last_naughty_at"]), None)
         status = {"kind": "naughty", "on": (v["last_naughty_at"] or now_iso())[:10], "category": last["category"] if last else "unclear"}
     elif v["status"] == "nice":
         since = (v["last_naughty_at"] or c["created_at"] or rt().s.backfill_from)[:10]

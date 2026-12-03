@@ -112,15 +112,17 @@ async def onboard(company_id: str) -> None:
     refresh_status(company_id)
 
 
-async def refresh_promises(company_id: str) -> None:
+async def refresh_promises(company_id: str, *, find_history: bool = True) -> None:
     from . import promises
     from .elfred import make_client
 
     r = rt()
     try:
-        await promises.find_past_statements(r.db, r.tm, company_id, since=r.s.backfill_from[:10])
+        if find_history:
+            await promises.find_past_statements(r.db, r.tm, company_id, since=r.s.backfill_from[:10])
         await promises.collect(r.db, r.extractor, company_id)
         await promises.check(r.db, make_client(max_retries=3), r.s.anthropic_model, r.keenable, company_id)
+        refresh_status(company_id)
     except Exception:
         logger.exception(f"promises for {company_id}")
 

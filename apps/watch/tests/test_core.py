@@ -111,7 +111,7 @@ def types(events):
 
 def test_price_increase_and_decrease():
     ev = events_for_series("pricing", series([plan("Pro", 49)], [plan("Pro", 59)], [plan("Pro", 59)], [plan("Pro", 39)]))
-    assert types(ev) == [("price_increase", "naughty"), ("price_decrease", "nice")]
+    assert types(ev) == [("price_increase", "neutral"), ("price_decrease", "nice")]
     assert ev[0].before["amount"] == 49 and ev[0].after["amount"] == 59 and not ev[0].provisional
     assert ev[1].provisional  # newest transition: nothing after it yet
 
@@ -145,13 +145,13 @@ def test_free_tier_removed_and_hidden_price():
         [plan("Pro", None)],
         [plan("Pro", None)],
     ))
-    assert types(ev) == [("free_tier_removed", "naughty"), ("price_hidden", "naughty")]
+    assert types(ev) == [("free_tier_removed", "neutral"), ("price_hidden", "neutral")]
 
 
-def test_customer_removed_is_naughty_and_added_is_nice():
+def test_customer_delisting_is_neutral_and_adding_is_nice():
     base = [cust(n) for n in ("Acme", "Globex", "Initech", "Umbrella")]
     ev = events_for_series("customers", series(base, base[1:], base[1:], base[1:] + [cust("Hooli")]))
-    assert types(ev) == [("customer_removed", "naughty"), ("customer_added", "nice")]
+    assert types(ev) == [("customer_removed", "neutral"), ("customer_added", "nice")]
     assert ev[0].before["name"] == "Acme" and ev[0].after is None
 
 
@@ -180,7 +180,7 @@ def test_headline_polish_vs_new_message_and_churn():
 def test_events_are_chronological_even_if_input_is_not():
     s = series([plan("Pro", 49)], [plan("Pro", 59)], [plan("Pro", 59)])
     ev = events_for_series("pricing", list(reversed(s)))
-    assert types(ev) == [("price_increase", "naughty")]
+    assert types(ev) == [("price_increase", "neutral")]
 
 
 # ---- verdict --------------------------------------------------------------------------------------
@@ -197,9 +197,11 @@ def test_verdict_states():
     assert verdict([], [(2, 24)], history_start="2025-01-01T00:00:00Z", now=NOW).status == "check_twice"
     v = verdict([], full, history_start="2025-01-01T00:00:00Z", now=NOW)
     assert v.status == "nice" and v.nice_streak_months == 23
-    recent = {"label": "naughty", "occurred_at": "2026-11-20T00:00:00Z", "reason": "Plan removed", "provisional": True}
+    recent = {"label": "naughty", "occurred_at": "2026-11-20T00:00:00Z", "reason": "Price guarantee breached", "provisional": True}
     v = verdict([recent], full, history_start="2025-01-01T00:00:00Z", now=NOW)
-    assert v.status == "naughty" and "unconfirmed" in v.reason
+    assert v.status == "nice"
+    v = verdict([{**recent, "provisional": False}], full, history_start="2025-01-01T00:00:00Z", now=NOW)
+    assert v.status == "naughty" and "verified" in v.reason
     old = {**recent, "occurred_at": "2026-03-01T00:00:00Z", "provisional": False}
     v = verdict([old], full, history_start="2025-01-01T00:00:00Z", now=NOW)
     assert v.status == "nice" and v.nice_streak_months == 9
@@ -235,7 +237,7 @@ def fee(pct, fixed=0.40, name="Partner"):
 
 def test_fee_rise_and_cut():
     ev = events_for_series("pricing", series([fee(3.9)], [fee(4.5)], [fee(4.5)], [fee(2.9)], [fee(2.9)]))
-    assert types(ev) == [("price_increase", "naughty"), ("price_decrease", "nice")]
+    assert types(ev) == [("price_increase", "neutral"), ("price_decrease", "nice")]
     assert "3.9% + USD 0.4 usage-based" in ev[0].reason and "4.5%" in ev[0].reason
 
 
@@ -246,14 +248,14 @@ def test_fee_parts_moving_opposite_ways_is_neutral():
 
 def test_fixed_part_change_with_same_percent():
     ev = events_for_series("pricing", series([fee(3.9, 0.40)], [fee(3.9, 0.50)], [fee(3.9, 0.50)]))
-    assert types(ev) == [("price_increase", "naughty")]
+    assert types(ev) == [("price_increase", "neutral")]
 
 
 def test_percent_only_plan_is_not_free():
     ev = events_for_series("pricing", series([fee(3.9, 0)], [], [fee(3.9, 0)], [fee(3.9, 0)]))
     assert ev == []
     ev = events_for_series("pricing", series([fee(3.9, 0), plan("Pro", 49)], [plan("Pro", 49)], [plan("Pro", 49)]))
-    assert types(ev) == [("plan_removed", "naughty")]  # not "free tier removed"
+    assert types(ev) == [("plan_removed", "neutral")]  # not "free tier removed"
 
 
 def test_unread_snapshots_never_make_a_company_nice(tmp_path):
@@ -323,10 +325,10 @@ def test_all_prices_vanishing_is_one_neutral_event():
     ev = events_for_series("pricing", series([plan("Pro", 25), plan("Business", 50)], [plan("Pro", 25), plan("Business", 50)],
                                              [plan("Pro", None), plan("Business", None)]))
     assert types(ev) == [("prices_not_shown", "neutral")]
-    # One plan hiding its price while others stay priced is still naughty.
+    # One plan can stop listing its price while others stay priced.
     ev = events_for_series("pricing", series([plan("Pro", 25), plan("Business", 50)], [plan("Pro", 25), plan("Business", None)],
                                              [plan("Pro", 25), plan("Business", None)]))
-    assert types(ev) == [("price_hidden", "naughty")]
+    assert types(ev) == [("price_hidden", "neutral")]
 
 
 
@@ -349,7 +351,7 @@ def test_unpriced_plan_disappearing_is_neutral():
 def test_quantity_prefix_does_not_split_a_plan():
     ev = events_for_series("pricing", series([plan("1x H100 SXM5 80GB", 3.25, period="usage")], [plan("H100 SXM5 80GB", 5.293, period="usage")],
                                              [plan("1x H100 SXM5 80GB", 5.293, period="usage")]))
-    assert types(ev) == [("price_increase", "naughty")] and "63%" in ev[0].reason
+    assert types(ev) == [("price_increase", "neutral")] and "63%" in ev[0].reason
 
 
 
@@ -357,7 +359,7 @@ def test_unknown_period_does_not_hide_a_price_rise():
     a = plan("1x H100 SXM5 80GB", 3.25, period="unknown"); b = plan("1x H100 SXM5 80GB", 4.253, period="usage")
     c = plan("1x H100 SXM5 80GB", 5.293, period="unknown")
     ev = events_for_series("pricing", series([a], [b], [c], [c]))
-    assert types(ev) == [("price_increase", "naughty"), ("price_increase", "naughty")]
+    assert types(ev) == [("price_increase", "neutral"), ("price_increase", "neutral")]
     ev = events_for_series("pricing", series([plan("Pro", 10, period="month")], [plan("Pro", 100, period="year")], [plan("Pro", 100, period="year")]))
     assert types(ev) == [("billing_changed", "neutral")]  # two known, different periods: not comparable
 
@@ -366,9 +368,9 @@ def test_unknown_period_does_not_hide_a_price_rise():
 def test_headcount_drops_and_slow_slides():
     emp = lambda n: [{"key": "employees", "name": "employees", "value": n, "quote": f"View all {n} employees"}]
     ev = events_for_series("linkedin", series(emp(100), emp(98), emp(80), emp(80)))
-    assert types(ev) == [("headcount_down", "naughty")] and "20%" in ev[0].reason
+    assert types(ev) == [("headcount_down", "neutral")] and "20%" in ev[0].reason
     ev = events_for_series("linkedin", series(emp(100), emp(93), emp(87), emp(84), emp(84)))  # slow slide: 16% over three steps
-    assert types(ev) == [("headcount_down", "naughty")]
+    assert types(ev) == [("headcount_down", "neutral")]
     ev = events_for_series("linkedin", series(emp(20), emp(23), emp(23)))  # 15% but only 3 people
     assert ev == []
     ev = events_for_series("linkedin", series(emp(100), emp(60), emp(100), emp(100)))  # one odd read
@@ -398,3 +400,27 @@ def test_migration_from_old_schema_keeps_rows_and_working_foreign_keys(tmp_path)
     d.run("INSERT INTO events (company_id, page_id, kind, event_type, label, reason, occurred_at, source, fingerprint, created_at) "
           "VALUES ('x', 2, 'linkedin', 'headcount_up', 'nice', 'r', 'now', 's', 'f2', 'now')")  # failed before the fix
     assert d.one("SELECT COUNT(*) n FROM events")["n"] == 2
+
+
+def test_migration_relabels_legacy_events_and_preserves_new_findings(tmp_path):
+    from naughty_or_nice.db import Database, _migrate_event_labels
+
+    db = Database(tmp_path / "event-labels.db")
+    db.run("DELETE FROM settings WHERE key = 'evidence_criteria_v1'")
+    db.run("INSERT INTO companies (id, name, created_at) VALUES ('x', 'X', '2025-01-01')")
+    page = db.run("INSERT INTO pages (company_id, kind, url) VALUES ('x', 'pricing', 'https://x.test/pricing')")
+    for kind, event_type in [("pricing", "price_increase"), ("promises", "promise_dropped")]:
+        db.run(
+            "INSERT INTO events (company_id, page_id, kind, event_type, label, reason, occurred_at, source, fingerprint, created_at) "
+            "VALUES ('x', ?, ?, ?, 'naughty', 'Old reason', '2025-02-01', 'backfill', ?, '2025-02-01')",
+            (page, kind, event_type, event_type),
+        )
+    with db.connect() as conn:
+        _migrate_event_labels(conn)
+    rows = db.all("SELECT event_type, label FROM events ORDER BY id")
+    assert [tuple(row) for row in rows] == [("price_increase", "neutral"), ("promise_overdue", "neutral")]
+
+    db.run("UPDATE events SET event_type = 'promise_missed', label = 'naughty' WHERE kind = 'promises'")
+    with db.connect() as conn:
+        _migrate_event_labels(conn)
+    assert db.one("SELECT label FROM events WHERE event_type = 'promise_missed'")["label"] == "naughty"

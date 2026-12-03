@@ -7,7 +7,7 @@ Rules that keep the list trustworthy:
   * Renames are not removals. A plan that disappears while a plan with the same price appears, or whose name
     is a near match, is a rename (neutral).
   * The newest transition is provisional: nothing after it confirms it yet. A sharp, unconfirmed drop in the
-    customer list is reported once as "needs a re-check", never as a burst of naughty events.
+    customer list is reported once as "needs a re-check", with no inference about the relationships.
   * Every event points at the observations it came from, so its before/after receipts can be shown.
 """
 
@@ -24,8 +24,6 @@ from .textmatch import headline_similarity, similar_names
 ABSENT = None  # state of an item that is not on the page
 POLISH_THRESHOLD = 80.0  # headline similarity at or above this is wording polish, not a new message
 # Rewording a homepage twice in six months is normal startup iteration; reported, but not held against anyone.
-# Set to "naughty" to count it.
-CHURN_LABEL = "neutral"
 CHURN_WINDOW_DAYS = 180
 SHARP_DROP_MIN = 3
 SHARP_DROP_SHARE = 0.5
@@ -256,9 +254,9 @@ def _pricing_events(obs: list[Obs]) -> list[Event]:
             ever_priced = any(st is not ABSENT and st[0] is not None for st in smooth[r][:t])
             name = before["name"] if before else r
             if was_free:
-                etype, label, reason = "free_tier_removed", "naughty", f"Free plan '{name}' removed"
+                etype, label, reason = "free_tier_removed", "neutral", f"Free plan '{name}' removed"
             elif ever_priced:
-                etype, label, reason = "plan_removed", "naughty", f"Plan '{name}' ({_money(before)}) removed"
+                etype, label, reason = "plan_removed", "neutral", f"Plan '{name}' ({_money(before)}) removed"
             else:  # only ever a name in a sentence: weak evidence of anything
                 etype, label, reason = "plan_no_longer_listed", "neutral", f"Plan '{name}' (never priced) no longer listed"
             events.append(Event("pricing", etype, label, reason, obs[t].at, r, before, None, bref, obs[t].ref, provisional))
@@ -298,11 +296,11 @@ def _pricing_events(obs: list[Obs]) -> list[Event]:
             p_amt, p_cur, p_per, p_free, p_pct = prev
             c_amt, c_cur, c_per, c_free, c_pct = cur
             if p_free and not c_free and (c_amt or 0) > 0:
-                ev = ("free_plan_now_paid", "naughty", f"'{name}' was free, now {_money(after)}")
+                ev = ("free_plan_now_paid", "neutral", f"'{name}' was free, now {_money(after)}")
             elif not p_free and c_free:
                 ev = ("plan_now_free", "nice", f"'{name}' was {_money(before)}, now free")
             elif p_amt is not None and c_amt is None:
-                ev = ("price_hidden", "naughty", f"'{name}' price ({_money(before)}) no longer shown")
+                ev = ("price_hidden", "neutral", f"'{name}' price ({_money(before)}) no longer shown")
             elif p_amt is None and c_amt is not None:
                 ev = ("price_published", "nice", f"'{name}' now shows its price: {_money(after)}")
             elif _differs(p_cur, c_cur) or _differs(p_per, c_per) or (p_pct is None) != (c_pct is None):
@@ -314,11 +312,11 @@ def _pricing_events(obs: list[Obs]) -> list[Event]:
                 if fixed_other_way:
                     ev = ("billing_changed", "neutral", f"'{name}' fees changed both ways: {_money(before)} -> {_money(after)}")
                 else:
-                    ev = ("price_increase" if up else "price_decrease", "naughty" if up else "nice",
+                    ev = ("price_increase" if up else "price_decrease", "neutral" if up else "nice",
                           f"'{name}' fee {'up' if up else 'down'}: {_money(before)} -> {_money(after)}")
             elif c_amt > p_amt:
                 pct = (c_amt - p_amt) / p_amt * 100 if p_amt else 0
-                ev = ("price_increase", "naughty", f"'{name}' price up {pct:.0f}%: {_money(before)} -> {_money(after)}")
+                ev = ("price_increase", "neutral", f"'{name}' price up {pct:.0f}%: {_money(before)} -> {_money(after)}")
             elif c_amt < p_amt:
                 pct = (p_amt - c_amt) / p_amt * 100 if p_amt else 0
                 ev = ("price_decrease", "nice", f"'{name}' price down {pct:.0f}%: {_money(before)} -> {_money(after)}")
@@ -356,7 +354,7 @@ def _customer_events(obs: list[Obs]) -> list[Event]:
             for r in removed:
                 before, bref = _last_real(r, t - 1, raw[r], smooth[r], by_obs, obs)
                 name = before["name"] if before else r
-                events.append(Event("customers", "customer_removed", "naughty", f"Customer '{name}' removed from the page",
+                events.append(Event("customers", "customer_removed", "neutral", f"Customer '{name}' removed from the page",
                                     obs[t].at, r, before, None, bref, obs[t].ref, provisional))
         for a in added:
             after = by_obs[t].get(a)
@@ -395,7 +393,7 @@ def _headline_events(obs: list[Obs]) -> list[Event]:
         churn = last_change_at is not None and (_parse(obs[t].at) - _parse(last_change_at)).days <= CHURN_WINDOW_DAYS
         if churn:
             days = (_parse(obs[t].at) - _parse(last_change_at)).days
-            ev = Event("homepage", "positioning_churn", CHURN_LABEL,
+            ev = Event("homepage", "positioning_churn", "neutral",
                        f"Second change of message in {days} days: now '{after.get('text')}'",
                        obs[t].at, "headline", before, after, bref, obs[t].ref, t == len(obs) - 1)
         else:
@@ -429,7 +427,7 @@ def _headcount_events(obs: list[Obs]) -> list[Event]:
         if base and abs(delta) >= HEADCOUNT_MIN and abs(delta) / base >= HEADCOUNT_SHARE:
             before, after = series[base_i][1], series[t][1]
             down = delta < 0
-            events.append(Event("linkedin", "headcount_down" if down else "headcount_up", "naughty" if down else "nice",
+            events.append(Event("linkedin", "headcount_down" if down else "headcount_up", "neutral" if down else "nice",
                                 f"Employees on LinkedIn {'down' if down else 'up'} {abs(delta) / base:.0%}: {base:,} -> {cur:,}",
                                 series[t][0].at, "employees", before, after, series[base_i][0].ref, series[t][0].ref,
                                 t == len(series) - 1))

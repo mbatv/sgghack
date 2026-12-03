@@ -8,9 +8,9 @@ export const demoScan: Scan = {
   status: 'done',
   claims: [
     {
-      id: 'c1', type: 'customers', page: 4, status: 'contradicted',
+      id: 'c1', type: 'customers', page: 4, status: 'unverified',
       text: '40 enterprise customers across Europe',
-      reasoning: 'The customers page listed 40 logos in December 2025 but shows 12 today. No announcement explains the drop.',
+      reasoning: 'The site shows fewer logos today. The logos cannot establish how many customers Sledway has.',
       sources: [
         { url: 'https://sledway.example/customers', title: 'Sledway customers page (today)', quote: '12 logos shown under ‘Trusted by’', date: '2026-12-03' },
         { url: 'https://archive.example/2025/sledway.example/customers', title: 'Customers page, Dec 2025 snapshot', quote: '40 logos shown under ‘Trusted by’', date: '2025-12-01' },
@@ -35,9 +35,9 @@ export const demoScan: Scan = {
       sources: [{ url: 'https://profiles.example/sledway-cto', title: 'CTO public profile', quote: 'Senior Engineer, Spotify (2018–2022)' }],
     },
     {
-      id: 'c5', type: 'team', page: 9, status: 'contradicted',
+      id: 'c5', type: 'team', page: 9, status: 'unverified',
       text: 'Team of 35 people',
-      reasoning: 'The team page shrank from 31 people a year ago to 14 today.',
+      reasoning: 'The team page lists fewer people than last year. It does not give a total headcount.',
       sources: [{ url: 'https://archive.example/2025/sledway.example/team', title: 'Team page, Dec 2025 snapshot', quote: '31 team members listed', date: '2025-12-01' }],
     },
     {
@@ -65,9 +65,9 @@ export const demoScan: Scan = {
       sources: [{ url: 'https://sledway.example', title: 'Sledway homepage', quote: '1,412,880 deliveries routed this year', date: '2026-12-03' }],
     },
     {
-      id: 'c10', type: 'product', page: 7, status: 'contradicted',
+      id: 'c10', type: 'product', page: 7, status: 'unverified',
       text: 'Self-serve plans from €49 per month',
-      reasoning: 'The pricing page now shows "Contact sales" only; the €49 plan was removed in August.',
+      reasoning: 'The site used to list the €49 plan and now directs visitors to sales. Current availability is unclear.',
       sources: [{ url: 'https://archive.example/2026-07/sledway.example/pricing', title: 'Pricing page, Jul 2026 snapshot', quote: 'Starter — €49/month', date: '2026-07-15' }],
     },
     {
@@ -87,14 +87,14 @@ export const demoScan: Scan = {
     {
       page: 'customers', thenDate: '2025-12-01', nowDate: '2026-12-03',
       thenValue: '40 logos', nowValue: '12 logos',
-      finding: 'Customer logos fell from 40 to 12 while the deck still says 40.',
-      severity: 'flag', archiveUrl: 'https://archive.example/2025/sledway.example/customers',
+      finding: 'The site now displays 12 logos. The current customer count is unverified.',
+      severity: 'warn', archiveUrl: 'https://archive.example/2025/sledway.example/customers',
     },
     {
       page: 'team', thenDate: '2025-12-01', nowDate: '2026-12-03',
       thenValue: '31 people', nowValue: '14 people',
-      finding: 'Team page lists less than half the people it did a year ago.',
-      severity: 'flag', archiveUrl: 'https://archive.example/2025/sledway.example/team',
+      finding: 'The team page lists fewer people. Total headcount is unverified.',
+      severity: 'warn', archiveUrl: 'https://archive.example/2025/sledway.example/team',
     },
     {
       page: 'pricing', thenDate: '2026-07-15', nowDate: '2026-12-03',
@@ -115,8 +115,8 @@ export const demoScan: Scan = {
     { name: 'Fjordfleet', funding: 'Bootstrapped', pricing: 'Contact sales', sourceUrl: 'https://fjordfleet.example' },
   ],
   verdict: {
-    label: 'naughty',
-    score: 41,
-    summary: 'Revenue and funding check out, but customers, team size and pricing on the deck no longer match the company’s own site.',
+    label: 'check_twice',
+    score: 75,
+    summary: 'Six of 12 claims are supported. The other six need more evidence, including current customer count, headcount, and self-serve pricing.',
   },
 }

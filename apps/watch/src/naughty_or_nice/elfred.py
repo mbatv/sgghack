@@ -75,13 +75,18 @@ NEW_KINDS = {
         "people and job ads."
     ),
     "promises": (
-        "List the commitments this page makes about the company's own future: launches, features, expansions, "
-        "availability, or targets it says it will reach, especially with a time ('in Q3', 'next month', 'by 2026', "
-        "'coming soon'). This page was captured on {captured_at}: work out each deadline as a calendar date from that "
-        "day (the end of the period: 'Q3 2025' is 2025-09-30, 'next month' is the last day of the following month). "
-        "Leave out: marketing slogans and vision statements, things already done, offers and discounts, and claims by "
-        "other companies. If there are none, return an empty list. Also give the date the page says it was published "
-        "(a press-release dateline or 'Posted on'), if it shows one."
+        "Extract explicit, material commitments the company makes about its own delivery, with the promised scope "
+        "and timing in the quote. Skip forecasts, aspirations, soft roadmap targets, marketing, and third-party claims. "
+        "Include explicit guarantees of no price increase (price_pledge), even open-ended ones. Quote the guarantee, "
+        "covered plan, customer group, geography, duration and exceptions when stated. Exclude introductory rates "
+        "and current price listings. Also extract material, explicit representations about named employees, roles, "
+        "or the completeness of a named roster (employee_disclosure), and explicit claims of a named active "
+        "partnership (partner_disclosure). Skip logo lists, ordinary customer mentions, and historical case studies. "
+        "Make 'what' specific to the named plan, employee, partner or commitment. "
+        "Use the printed publication date, if present, or the capture date ({captured_at}) to resolve relative "
+        "deadlines to YYYY-MM-DD. For a price guarantee, deadline is the last covered date if stated. "
+        "Copy the date language into deadline_text. Give the printed publication date separately if present. "
+        "Return an empty list if there are no qualifying statements."
     ),
 }
 for _p in (PROMPT_V1, PROMPT_V2):
@@ -231,7 +236,7 @@ def content_hash(content: str) -> str:
 async def extract_cached(db: Database, extractor: Extractor, kind: str, content: str, captured_at: str | None = None) -> ExtractionResult:
     sha = content_hash(content)
     # Promise deadlines are worked out from the date the page was published or captured, so that date is part of the key.
-    version = EXTRACTOR_VERSION + (f"+p2@{captured_at[:10]}" if kind == "promises" and captured_at else "")
+    version = EXTRACTOR_VERSION + (f"+p3@{captured_at[:10] if captured_at else 'undated'}" if kind == "promises" else "")
     row = db.one("SELECT facts_json, dropped_json, model FROM extractions WHERE sha256 = ? AND kind = ? AND version = ?",
                  (sha, kind, version))
     if row:

@@ -54,15 +54,12 @@ def update_finalize(update_handler, watch, datastore, processing_exception):
     page = r.db.one("SELECT id, company_id, kind FROM pages WHERE watch_uuid = ?", (uuid,)) if uuid else None
     if page is None:
         return
-    from .companies import refresh_status
+    from .companies import refresh_promises, refresh_status
     from .pipeline import analyse_page
 
     async def go():
         await analyse_page(r.db, r.extractor, page["id"], source="live")
-        if page["kind"] in ("homepage", "news", "linkedin"):
-            from .companies import refresh_promises
-
-            await refresh_promises(page["company_id"])
+        await refresh_promises(page["company_id"], find_history=False)
         refresh_status(page["company_id"])
 
     r.submit(go())
@@ -87,7 +84,7 @@ def _start_poller() -> None:
             time.sleep(60)
             r = rt()
             jobs = [poll_monitors(), _drain_creem_cli(), r.billing.retry_failed_reversals(), r.billing.recover_stale_charges()]
-            if int(time.time()) % 86400 < 60:  # once a day: promises whose deadline has passed
+            if int(time.time()) % 86400 < 60:  # once a day: recheck company commitments and disclosures
                 from .companies import refresh_promises
 
                 jobs += [refresh_promises(row["id"]) for row in r.db.all("SELECT id FROM companies")]

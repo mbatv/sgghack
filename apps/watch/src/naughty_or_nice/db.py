@@ -241,6 +241,29 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE companies ADD COLUMN discovery_json TEXT")
 
 
+def _migrate_event_labels(conn: sqlite3.Connection) -> None:
+    # Reclassify historical observations in place so existing event links still work.
+    conn.executescript("""
+        BEGIN IMMEDIATE;
+        UPDATE events SET label = 'neutral'
+        WHERE kind != 'promises' AND label = 'naughty'
+          AND NOT EXISTS (SELECT 1 FROM settings WHERE key = 'evidence_criteria_v1');
+        UPDATE events
+        SET label = 'neutral', event_type = 'promise_overdue',
+            reason = 'Promise outcome needs review under the current criteria',
+            after_json = NULL, after_snapshot_id = NULL
+        WHERE kind = 'promises' AND event_type IN ('promise_missed', 'promise_dropped')
+          AND NOT EXISTS (SELECT 1 FROM settings WHERE key = 'evidence_criteria_v1');
+        UPDATE promises
+        SET status = CASE WHEN deadline IS NULL THEN 'unclear' ELSE 'overdue' END,
+            reason = NULL, evidence_json = NULL, checked_at = NULL
+        WHERE status IN ('missed', 'dropped')
+          AND NOT EXISTS (SELECT 1 FROM settings WHERE key = 'evidence_criteria_v1');
+        INSERT OR IGNORE INTO settings (key, value) VALUES ('evidence_criteria_v1', 'applied');
+        COMMIT;
+    """)
+
+
 def now_iso() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -255,6 +278,7 @@ class Database:
                 with self.connect() as conn:
                     _migrate(conn)
                     conn.executescript(SCHEMA)
+                    _migrate_event_labels(conn)
                 _initialised.add(self.path)
 
     @contextmanager

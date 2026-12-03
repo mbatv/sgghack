@@ -1,5 +1,5 @@
 import type { ChangeEvent, Company, PricingPlan, Receipt, SignalId, WatchEvent, WatchList, WatchProduct, WatchSettings } from '@sgg/shared'
-import { DEFAULT_SETTINGS, MAJOR_CATEGORIES } from '@sgg/shared'
+import { DEFAULT_SETTINGS } from '@sgg/shared'
 import { isMock, userId } from '../api/client'
 import { COMPANIES, DEFAULT_WATCHED, EVENTS, LISTS } from './data'
 
@@ -210,7 +210,7 @@ const mockApi: WatchApi = {
     const now = new Date().toISOString()
     const e: ChangeEvent = {
       id: `e-shop-${Date.now()}`, companyId: 'northpole', companyName: shop.name, signal: 'pricing',
-      category: up ? 'price_up' : 'price_down', major: up && MAJOR_CATEGORIES.includes('price_up'),
+      category: up ? 'price_up' : 'price_down', major: false,
       before: `${changed.name} ${old}`, after: `${changed.name} ${changed.price}`,
       beforeQuote: `${changed.name} — ${old}`, afterQuote: `${changed.name} — ${changed.price}`,
       beforeCapturedAt: new Date(Date.now() - 86400000).toISOString(), afterCapturedAt: now,
@@ -219,7 +219,6 @@ const mockApi: WatchApi = {
     events.push(e)
     shop.facts.pricing = structuredClone(shopPlans)
     shop.latest = e
-    shop.status = up ? { kind: 'naughty', on: now.slice(0, 10), category: 'price_up' } : shop.status
     const m = shop.coverage.months.at(-1)
     if (m) m.event = true
     emit({ type: 'event', event: e })
