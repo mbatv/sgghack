@@ -116,7 +116,7 @@ const mockApi: WatchApi = {
     return () => listeners.delete(onEvent)
   },
   async getReceipt(eventId) {
-    const credits = store('nn.watch.credits', 3)
+    const credits = store('nn.watch.credits', 1)
     if (credits <= 0) return { error: 'no_credits' }
     const e = events.find((x) => x.id === eventId)
     if (!e) return { error: 'no_snapshot', refunded: true }
@@ -186,10 +186,10 @@ const mockApi: WatchApi = {
     return { company }
   },
   async me() {
-    return { credits: store('nn.watch.credits', 3), watchlist: store('nn.watch.plan', false) }
+    return { credits: store('nn.watch.credits', 1), watchlist: store('nn.watch.plan', false) }
   },
   async checkout(product) {
-    if (product === 'receipts') save('nn.watch.credits', store('nn.watch.credits', 3) + 10)
+    if (product !== 'watchlist') save('nn.watch.credits', store('nn.watch.credits', 1) + (product === 'reports50' ? 50 : 10))
     else save('nn.watch.plan', true)
     return { checkoutUrl: `/success?mock=1&product=${product}` }
   },
@@ -315,7 +315,9 @@ const realApi: WatchApi = {
   },
   me: () => get('/api/me'),
   async checkout(product) {
-    return (await post<{ checkoutUrl: string }>('/api/checkout', { product })).data
+    const { status, data } = await post<{ checkoutUrl: string }>('/api/checkout', { product: `v2_${product}` })
+    if (status !== 200 || !data?.checkoutUrl) throw new Error('Checkout is unavailable')
+    return data
   },
   demoShop: () => get('/api/demo-shop'),
   async setDemoPrice(plan, price) {

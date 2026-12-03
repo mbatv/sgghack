@@ -27,7 +27,7 @@ try:
 except Exception:  # pragma: no cover
     pass
 
-FREE_DEMO_CREDITS = 3  # every new browser gets 3 receipt credits to try the flow, like the deck product's free reports
+FREE_DEMO_CREDITS = 1  # every new browser gets 3 receipt credits to try the flow, like the deck product's free reports
 
 SIGNAL = {"pricing": "pricing", "homepage": "positioning", "customers": "customers", "linkedin": "team", "news": "promises",
           "promises": "promises"}
@@ -412,7 +412,9 @@ def track_company(user: str, company_id: str, settings=None):
 def checkout():
     u = uid()
     product = (request.get_json(silent=True) or {}).get("product")
-    if not isinstance(product, str) or product not in ("receipts", "watchlist", *WEB_PRODUCTS):
+    if isinstance(product, str):
+        product = product.removeprefix("v2_")
+    if not isinstance(product, str) or product not in ("receipts", "reports50", "watchlist", *WEB_PRODUCTS):
         return jsonify({"error": "bad_request"}), 400
     origin = request.headers.get("Origin", "")
     allowed = {o.strip() for o in rt().s.web_origins.split(",")}
@@ -434,7 +436,7 @@ def grant_web_purchase(conn, uid_: str, kind: str, units: int, receipts_per_pack
     elif kind == "live":
         conn.execute("UPDATE web_users SET live_credits = live_credits + ? WHERE uid = ?", (units, uid_))
     else:
-        credits = receipts_per_pack if kind == "receipts" else WEB_PRODUCTS[kind][2]
+        credits = 50 if kind == "reports50" else receipts_per_pack if kind == "receipts" else WEB_PRODUCTS[kind][2]
         conn.execute("UPDATE web_users SET credits = credits + ? WHERE uid = ?", (units * credits, uid_))
 
 

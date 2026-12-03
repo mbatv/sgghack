@@ -189,11 +189,12 @@ export interface Receipt {
   verifyUrl: string
 }
 
-export type WatchProduct = 'watchlist' | 'receipts'
+export type WatchProduct = 'watchlist' | 'receipts' | 'reports50'
 
 export const WATCH_PRODUCTS: Record<WatchProduct, { name: string; price: string; note: string }> = {
-  watchlist: { name: 'Watchlist', price: '€29 / month', note: 'Up to 25 companies of your own' },
-  receipts: { name: 'Receipt pack', price: '€9', note: '10 receipts' }, // price TBD with the team
+  watchlist: { name: 'Watchlist', price: '€9 / month', note: 'Up to 25 companies of your own' },
+  reports50: { name: 'Change Report pack L', price: '€20', note: '50 Change Reports' },
+  receipts: { name: 'Change Report pack S', price: '€5', note: '10 receipts' }, // price TBD with the team
 }
 
 // Live updates on the Changes screen and the demo flip, over SSE from GET /api/changes/events.

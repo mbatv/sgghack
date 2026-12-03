@@ -238,11 +238,11 @@ def test_web_contract(stack):
     assert {t["signal"] for t in co["company"]["tracked"]} == {"pricing"}
     ev = next(e for e in co["events"] if e["category"] == "price_up")
     assert ev["beforeQuote"] and ev["afterQuote"] and not ev["major"] and ev["label"] == "neutral"
-    assert c.get("/api/me", headers=h).get_json() == {"credits": 3, "watchlist": False, "liveCredits": 1}
+    assert c.get("/api/me", headers=h).get_json() == {"credits": 1, "watchlist": False, "liveCredits": 1}
     r1 = c.post("/api/receipts", json={"eventId": ev["id"]}, headers=h).get_json()
     assert r1["category"] == "price_up" and r1["signature"] and r1["hashAfter"]
     assert c.post("/api/receipts", json={"eventId": ev["id"]}, headers=h).get_json()["id"] == r1["id"]  # no second charge
-    assert c.get("/api/me", headers=h).get_json()["credits"] == 2
+    assert c.get("/api/me", headers=h).get_json()["credits"] == 0
     others = [e for e in co["events"] if e["id"] != ev["id"]]
     for e in others[:2]:
         c.post("/api/receipts", json={"eventId": e["id"]}, headers=h)
@@ -311,7 +311,7 @@ def test_upload_checks_archive_and_web_and_reuses_company(stack, monkeypatch):
     h = {"x-user-id": "scan-browser", "Origin": "https://elfred.example"}
     r.db.run("UPDATE companies SET domain = ? WHERE id = ?", ("acme.test", "acme"))
     assert c.post("/api/scans", data={"url": "Acme", "deck": (BytesIO(b"text"), "bad.pdf")}, headers=h).status_code == 400
-    assert c.get("/api/me", headers=h).get_json()["credits"] == 3
+    assert c.get("/api/me", headers=h).get_json()["credits"] == 1
 
     res = c.post("/api/scans", data={"url": "Acme", "deck": (BytesIO(b"%PDF-1.7\n"), "test.pdf")}, headers=h)
     assert res.status_code == 200
@@ -337,7 +337,7 @@ def test_upload_checks_archive_and_web_and_reuses_company(stack, monkeypatch):
     assert events[-1] == {"type": "done"} and events[-2]["type"] == "verdict"
     resumed = c.get(path + "/events", headers={**h, "Last-Event-ID": str(len(events) - 1)})
     assert resumed.get_data(as_text=True).count("data: ") == 1
-    assert c.get("/api/me", headers=h).get_json()["credits"] == 2
+    assert c.get("/api/me", headers=h).get_json()["credits"] == 0
 
     body = {"scanId": report["id"]}
     assert c.post("/api/watch", json=body, headers=h).status_code == 402
@@ -430,7 +430,7 @@ def test_unseen_website_is_a_one_off_report_without_a_watchlist(stack, monkeypat
     monkeypatch.setattr(stack.f.tm, "versions", versions)
     c = stack.client
     before = c.get("/api/me", headers=browser).get_json()
-    assert before["credits"] == 3 and not before["watchlist"]
+    assert before["credits"] == 1 and not before["watchlist"]
     response = c.post("/api/scans", data={"url": target}, headers=browser)
     assert response.status_code == 200
     scan_id = response.get_json()["scanId"]
@@ -449,5 +449,5 @@ def test_unseen_website_is_a_one_off_report_without_a_watchlist(stack, monkeypat
     assert history["status"] == ("failed" if archive_unavailable else "empty")
     assert history["dates"] == []
     after = c.get("/api/me", headers=browser).get_json()
-    assert after["credits"] == 2 and not after["watchlist"]
+    assert after["credits"] == 0 and not after["watchlist"]
     assert stack.r.db.one("SELECT 1 FROM web_watch WHERE uid = ?", (browser["x-user-id"],)) is None

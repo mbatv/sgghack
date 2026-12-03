@@ -8,7 +8,7 @@ const STEPS = [
   },
   {
     title: 'Watch the source',
-    text: 'Regulator and EUR-Lex pages are snapshotted with Keenable Time Machine and Monitors, with the same dated receipts.',
+    text: 'Regulator and EUR-Lex pages are snapshotted with Keenable Time Machine and Monitors, with the same dated Change Reports.',
   },
   {
     title: 'Link it to your list',

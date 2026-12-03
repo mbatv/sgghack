@@ -22,7 +22,7 @@ function creditsBefore(): number | null {
 
 // CREEM redirects here after payment. The webhook adds credits a moment later, so poll until they show up.
 // Watchlist and receipt-pack purchases: wait for the plan or the credits to show, then send the user on.
-function WatchSuccess({ product }: { product: 'watchlist' | 'receipts' }) {
+function WatchSuccess({ product }: { product: 'watchlist' | 'receipts' | 'reports50' }) {
   const [ready, setReady] = useState<{ credits: number; watchlist: boolean } | null>(null)
   const [added, setAdded] = useState<{ id: string; name: string } | null>(null)
   const [slow, setSlow] = useState(false)
@@ -92,13 +92,13 @@ function WatchSuccess({ product }: { product: 'watchlist' | 'receipts' }) {
           animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
           transition={{ duration: 0.45, ease: EASE }}
         >
-          <h1 className="display">{product === 'watchlist' ? 'Watchlist active' : 'Receipts added'}</h1>
+          <h1 className="display">{product === 'watchlist' ? 'Watchlist active' : 'Change Reports added'}</h1>
           <p className="success-count">
             {product === 'watchlist' ? (
               added ? `${added.name} is on your watchlist. Elfred tells you when it changes.` : 'Watch up to 25 companies. Elfred tells you when they change.'
             ) : (
               <>
-                <span className="num">{ready.credits}</span> receipt credits ready.
+                <span className="num">{ready.credits}</span> Change Report credits ready.
               </>
             )}
           </p>
@@ -113,7 +113,7 @@ function WatchSuccess({ product }: { product: 'watchlist' | 'receipts' }) {
 
 export function Success() {
   const product = new URLSearchParams(location.search).get('product')
-  if (product === 'watchlist' || product === 'receipts') return <WatchSuccess product={product} />
+  if (product === 'watchlist' || product === 'receipts' || product === 'reports50') return <WatchSuccess product={product} />
   return <ReportSuccess />
 }
 

@@ -90,7 +90,7 @@ export function ChangeRow({
             {onReceipt && (
               <button className="btn btn-small change-receipt" onClick={() => onReceipt(event)} disabled={receiptBusy}>
                 <FileText size={15} aria-hidden="true" />
-                {receiptBusy ? 'Signing…' : 'Get the receipt · 1 credit'}
+                {receiptBusy ? 'Signing…' : 'Get proof'}
               </button>
             )}
           </div>

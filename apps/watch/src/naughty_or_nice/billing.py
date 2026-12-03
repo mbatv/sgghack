@@ -36,6 +36,10 @@ WEB_PRODUCTS = {
     "founder": ("Founder self-check", 2900, 1),
     "live": ("Live meeting", 4900, 1),
 }
+def product_setting(kind: str) -> str:
+    return f"creem_product_{kind}" if kind in WEB_PRODUCTS else f"creem_product_{kind}_v2"
+
+
 ENV_NAME = "NAUGHTY_OR_NICE_API_KEY"
 
 
@@ -76,16 +80,18 @@ class Billing:
         """Create the requested products once and remember their IDs."""
         specs = {
             RECEIPT_PRODUCT: dict(
-                name=f"Receipt pack ({self.s.receipts_per_pack} receipts)",
+                name="Change Report pack S",
                 description=f"{self.s.receipts_per_pack} signed receipts: the dated, quoted record of what a company page "
                             "said, from Keenable Time Machine. One credit per receipt; no snapshot, no charge.",
                 price=500, currency="EUR", billing_type="onetime", tax_category="saas",
             ),
+            "reports50": dict(name="Change Report pack L", description="50 dated Change Reports.",
+                              price=2000, currency="EUR", billing_type="onetime", tax_category="saas"),
             WATCHLIST_PRODUCT: dict(
                 name="Naughty or Nice watchlist",
                 description=f"Watch up to {self.s.watchlist_limit} companies: Elfred checks their pricing, positioning "
                             "and customer pages and shows which ones turn naughty, with receipts.",
-                price=2900, currency="EUR", billing_type="recurring", billing_period="every-month", tax_category="saas",
+                price=900, currency="EUR", billing_type="recurring", billing_period="every-month", tax_category="saas",
             ),
         }
         specs.update({
@@ -95,7 +101,7 @@ class Billing:
         out: dict[str, str] = {}
         for kind in kinds or tuple(specs):
             spec = specs[kind]
-            existing = self.db.get_setting(f"creem_product_{kind}")
+            existing = self.db.get_setting(product_setting(kind))
             if existing:
                 out[kind] = existing
                 continue
@@ -103,20 +109,20 @@ class Billing:
                 spec = {**spec, "default_success_url": f"{self.s.public_base_url}/non/checkout/return"}
             product = await self.creem.products.create(
                 spec,
-                idempotency_key=f"non-product-{kind}-v1",
+                idempotency_key=f"non-product-{kind}-v1" if kind in WEB_PRODUCTS else f"non-product-{kind}-v2",
             )
-            self.db.set_setting(f"creem_product_{kind}", product["id"])
+            self.db.set_setting(product_setting(kind), product["id"])
             out[kind] = product["id"]
         return out
 
     def product_kind(self, product_id: str) -> str | None:
-        for kind in (RECEIPT_PRODUCT, WATCHLIST_PRODUCT, *WEB_PRODUCTS):
-            if self.db.get_setting(f"creem_product_{kind}") == product_id:
+        for kind in (RECEIPT_PRODUCT, WATCHLIST_PRODUCT, "reports50", *WEB_PRODUCTS):
+            if product_id in (self.db.get_setting(product_setting(kind)), self.db.get_setting(f"creem_product_{kind}")):
                 return kind
         return None
 
     async def create_checkout(self, kind: str, *, metadata: dict | None = None, success_url: str | None = None) -> str:
-        product_id = self.db.get_setting(f"creem_product_{kind}")
+        product_id = self.db.get_setting(product_setting(kind))
         if not product_id and kind in WEB_PRODUCTS:
             product_id = (await self.ensure_products((kind,)))[kind]
         if not product_id:
@@ -212,9 +218,9 @@ class Billing:
             )
         account_id = await self.ensure_account(customer_id) if kind not in WEB_PRODUCTS else None
         credits_txn = None
-        if kind == RECEIPT_PRODUCT:
+        if kind in (RECEIPT_PRODUCT, "reports50"):
             txn = await self.creem.credits.credit(
-                account_id, amount=str(units * self.s.receipts_per_pack), reference=f"order:{order_id}",
+                account_id, amount=str(units * (50 if kind == "reports50" else self.s.receipts_per_pack)), reference=f"order:{order_id}",
                 idempotency_key=f"non-order-{order_id}",
             )
             credits_txn = txn.get("id")
