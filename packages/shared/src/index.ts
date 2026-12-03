@@ -57,6 +57,12 @@ export interface Scan {
   history: HistoryDiff[]
   comparables?: Comparable[]
   verdict?: Verdict
+  startedAt?: string
+  website?: {
+    stage: 'live' | 'archive'
+    live: { url: string; status: 'ok' | 'partial' | 'failed'; quotes: string[] }[]
+    history: { url: string; status: 'ok' | 'empty' | 'failed'; dates: string[] }[]
+  }
 }
 
 export type ScanStage = 'extract' | 'discover' | 'archive' | 'verify' | 'history' | 'comparables' | 'verdict'

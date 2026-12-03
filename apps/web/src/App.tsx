@@ -8,6 +8,7 @@ import { StringLights } from './theme/ChristmasDecor'
 import { TopBar } from './components/TopBar'
 import { Home } from './pages/Home'
 import { Scan } from './pages/Scan'
+import { WebsiteCheck } from './pages/WebsiteCheck'
 import { Success } from './pages/Success'
 import { Live } from './pages/Live'
 import { PricingModal } from './components/PricingModal'
@@ -30,6 +31,7 @@ function Shell() {
       <Routes>
         <Route path="/" element={<Home onNeedCredits={() => setPricing({ open: true, reason: 'You’re out of reports. Pick a pack to run this one.' })} />} />
         <Route path="/scan/:id" element={<Scan />} />
+        <Route path="/website-check/:id" element={<WebsiteCheck />} />
         <Route path="/success" element={<Success />} />
         <Route path="/watch" element={<WatchPage />} />
         <Route path="/watch/:id" element={<WatchCompany />} />

@@ -403,3 +403,51 @@ def test_live_purchases_and_read_only_pairing(stack, monkeypatch):
             assert reply.status_code == 200
         r.run(r.billing.fulfil_checkout(checkout))  # replay even when delivery has a different webhook ID
         assert c.get("/api/me", headers=h).get_json()[field] == before + increment
+
+
+@pytest.mark.parametrize("archive_unavailable", [False, True])
+def test_unseen_website_is_a_one_off_report_without_a_watchlist(stack, monkeypatch, archive_unavailable):
+    suffix = "down" if archive_unavailable else "empty"
+    target = f"https://www.unseen-{suffix}.test/pricing?region=eu"
+    browser = {"x-user-id": f"website-report-{suffix}"}
+    calls = []
+
+    async def fetch(url, **_):
+        calls.append(("live", url))
+        return SimpleNamespace(results=[page("# Pricing\n\nPro: €49 / month")])
+
+    async def search(query, **_):
+        return SimpleNamespace(results=[])
+
+    async def versions(url, **_):
+        calls.append(("archive", url))
+        if archive_unavailable:
+            raise ConnectionError("archive offline")
+        return []
+
+    monkeypatch.setattr(stack.f.keenable, "fetch", fetch)
+    monkeypatch.setattr(stack.f.keenable, "search", search, raising=False)
+    monkeypatch.setattr(stack.f.tm, "versions", versions)
+    c = stack.client
+    before = c.get("/api/me", headers=browser).get_json()
+    assert before["credits"] == 3 and not before["watchlist"]
+    response = c.post("/api/scans", data={"url": target}, headers=browser)
+    assert response.status_code == 200
+    scan_id = response.get_json()["scanId"]
+    assert scan_id.startswith("w_")
+    path = f"/api/scans/{scan_id}"
+    report = wait_for(lambda: (report := c.get(path).get_json())["status"] != "running" and report, timeout=10)
+    assert report["status"] == "done"
+    assert report["url"] == target
+    assert calls[0] == ("live", target)
+    assert ("archive", target) in calls
+    findings = report["website"]
+    exact = next(item for item in findings["live"] if item["url"] == target)
+    assert exact["status"] == "ok"
+    assert any("€49" in quote for quote in exact["quotes"])
+    history = next(item for item in findings["history"] if item["url"] == target)
+    assert history["status"] == ("failed" if archive_unavailable else "empty")
+    assert history["dates"] == []
+    after = c.get("/api/me", headers=browser).get_json()
+    assert after["credits"] == 2 and not after["watchlist"]
+    assert stack.r.db.one("SELECT 1 FROM web_watch WHERE uid = ?", (browser["x-user-id"],)) is None

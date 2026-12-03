@@ -9,6 +9,11 @@ export const WEBSITE_STEPS: CheckStep[] = [
   { id: 'promises', label: 'Checking past promises against the evidence' },
 ]
 
+export const WEBSITE_REPORT_STEPS: CheckStep[] = [
+  { id: 'live', label: 'Reading the submitted website' },
+  { id: 'archive', label: 'Checking archived captures' },
+]
+
 const REPLAY_STAGES: CheckStep[] = [
   { id: 'extract', label: 'Extract claims' },
   { id: 'verify', label: 'Check the web' },
