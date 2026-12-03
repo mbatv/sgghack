@@ -3,7 +3,7 @@ import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ArrowUpRight, FileSearch } from 'lucide-react'
 import type { ChangeEvent, Company, WatchSettings } from '@sgg/shared'
 import { DEFAULT_SETTINGS, SIGNALS } from '@sgg/shared'
-import { watchApi, watchIsLive } from '../api'
+import { WatchRequestError, watchApi, watchIsLive } from '../api'
 import { CheckProgress } from '../../components/CheckProgress'
 import { WEBSITE_STEPS } from '../../api/checkSteps'
 import { useReceiptFlow } from '../useReceiptFlow'
@@ -37,6 +37,8 @@ function WatchCompanyDetail({ id }: { id: string }) {
   const [company, setCompany] = useState<Company | null>(null)
   const [events, setEvents] = useState<ChangeEvent[]>([])
   const [missing, setMissing] = useState(false)
+  const [loadError, setLoadError] = useState(false)
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const [openId, setOpenId] = useState<string | null>(params.get('event'))
   const [freshId, setFreshId] = useState<string | null>(null)
   const [savingSettings, setSavingSettings] = useState(false)
@@ -51,16 +53,21 @@ function WatchCompanyDetail({ id }: { id: string }) {
         const r = await watchApi.company(id)
         if (!active) return
         setCompany(r.company)
+        setLoadError(false)
         setEvents(r.events)
         setOpenId((o) => o ?? r.events[0]?.id ?? null)
         // Refresh findings along with the stages, including the final promise checks.
         if (watchIsLive && r.company.status.kind === 'backfilling') {
           timer = window.setTimeout(() => void load(false), 2000)
         }
-      } catch {
+      } catch (e) {
         if (!active) return
-        if (initial) setMissing(true)
-        else timer = window.setTimeout(() => void load(false), 4000)
+        if (e instanceof WatchRequestError && e.status === 404 && initial) {
+          setMissing(true)
+          return
+        }
+        setLoadError(true)
+        timer = window.setTimeout(() => void load(initial), 4000)
       }
     }
     void load(true)
@@ -79,7 +86,7 @@ function WatchCompanyDetail({ id }: { id: string }) {
       window.clearTimeout(timer)
       unsubscribe()
     }
-  }, [id])
+  }, [id, loadAttempt])
 
   if (missing) {
     return (
@@ -91,7 +98,16 @@ function WatchCompanyDetail({ id }: { id: string }) {
       </main>
     )
   }
-  if (!company) return <main className="scan wrap" />
+  if (!company) return (
+    <main className="scan wrap">
+      {loadError ? (
+        <div className="rows-empty">
+          <p role="alert">Couldn’t reach the watch engine. Retrying automatically.</p>
+          <button type="button" className="btn btn-quiet" onClick={() => setLoadAttempt(attempt => attempt + 1)}>Try again</button>
+        </div>
+      ) : <p role="status">Loading company…</p>}
+    </main>
+  )
 
   const settings = company.settings ?? DEFAULT_SETTINGS
   const saveSettings = async (next: WatchSettings) => {
@@ -159,6 +175,7 @@ function WatchCompanyDetail({ id }: { id: string }) {
         </div>
       </header>
 
+      {loadError && <p role="status">Showing the last result while we reconnect to the watch engine.</p>}
       {s.kind === 'backfilling' && (
         <CheckProgress
           steps={WEBSITE_STEPS}

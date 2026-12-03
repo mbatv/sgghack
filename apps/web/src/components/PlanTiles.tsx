@@ -15,17 +15,17 @@ const PLANS: { id: Product; who: string; includes: string[] }[] = [
   {
     id: 'founder',
     who: 'For founders: see what an investor will see, and fix it first.',
-    includes: ['One report on your own deck', 'Every flag with its source', 'Re-run after you fix it'],
-  },
-  {
-    id: 'live',
-    who: 'Verdicts in your glasses while the founder is still pitching.',
-    includes: ['One live meeting', 'Claims checked as they are said', 'Ray-Ban Display lens view'],
+    includes: ['One report on your own deck', 'Every flag with its source', 'Website history check'],
   },
   {
     id: 'pack10',
-    who: 'For angels, scouts and small funds without an analyst.',
-    includes: ['Ten full reports', 'Comparables table', 'Shareable report links', '€9.90 per report'],
+    who: 'For investors reviewing several companies.',
+    includes: ['Ten report credits', '€9.90 per report', 'Shareable report links'],
+  },
+  {
+    id: 'live',
+    who: 'For checking spoken claims during a pitch.',
+    includes: ['One live meeting credit', 'Live claim verdicts', 'Ray-Ban Display lens view'],
   },
 ]
 
@@ -55,10 +55,10 @@ export function PlanTiles({ compact = false }: { compact?: boolean }) {
   return (
     <div className={`plans-wrap${compact ? ' is-compact' : ''}`}>
       <div className="plans">
-        {PLANS.map((p, i) => {
+        {PLANS.map((p) => {
           const prod = PRODUCTS[p.id]
           return (
-            <div key={p.id} className={`plan plan-${i + 1}`}>
+            <div key={p.id} className={`plan plan-${p.id}`}>
               <div className="plan-body">
                 <h3 className="plan-name">{prod.name}</h3>
                 <p className="plan-price display num">€{prod.priceEur}</p>
@@ -81,7 +81,7 @@ export function PlanTiles({ compact = false }: { compact?: boolean }) {
           )
         })}
       </div>
-      <p className="plans-note">
+      <p className="plans-note" role={error ? 'alert' : undefined}>
         {error ? 'Checkout didn’t open. Try again.' : 'Secure checkout by CREEM. If a scan fails, the credit goes back automatically.'}
       </p>
     </div>

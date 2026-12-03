@@ -37,13 +37,15 @@ WEB_PRODUCTS = {
     "live": ("Live meeting", 4900, 1),
 }
 ENV_NAME = "NAUGHTY_OR_NICE_API_KEY"
-# A product's price can't change in place: a new version is a new CREEM product. Receipts v2 = €9 (v1 was €5); the old
-# id is still recognised so a v1 checkout that completes later is fulfilled.
-PRODUCT_VERSIONS = {RECEIPT_PRODUCT: 2}
+REPORTS50_PRODUCT = "reports50"
+# A product's price can't change in place: a new version is a new CREEM product. Receipts v3 = pack S €5: v2 was a
+# €9 pack whose setting and idempotency key must not be reused. Watchlist v2 = €9/month (v1 was €29). Every older id
+# is still recognised, so a checkout that completes later is fulfilled as what was bought.
+PRODUCT_VERSIONS = {RECEIPT_PRODUCT: 3, WATCHLIST_PRODUCT: 2, REPORTS50_PRODUCT: 2}
 
 
-def product_setting(kind: str) -> str:
-    v = PRODUCT_VERSIONS.get(kind, 1)
+def product_setting(kind: str, v: int | None = None) -> str:
+    v = v or PRODUCT_VERSIONS.get(kind, 1)
     return f"creem_product_{kind}" if v == 1 else f"creem_product_{kind}_v{v}"
 
 
@@ -84,16 +86,18 @@ class Billing:
         """Create the requested products once and remember their IDs."""
         specs = {
             RECEIPT_PRODUCT: dict(
-                name=f"Receipt pack ({self.s.receipts_per_pack} receipts)",
+                name="Change Report pack S",
                 description=f"{self.s.receipts_per_pack} signed receipts: the dated, quoted record of what a company page "
                             "said, from Keenable Time Machine. One credit per receipt; no snapshot, no charge.",
-                price=900, currency="EUR", billing_type="onetime", tax_category="saas",
+                price=500, currency="EUR", billing_type="onetime", tax_category="saas",
             ),
+            REPORTS50_PRODUCT: dict(name="Change Report pack L", description="50 dated Change Reports.",
+                              price=2000, currency="EUR", billing_type="onetime", tax_category="saas"),
             WATCHLIST_PRODUCT: dict(
                 name="Naughty or Nice watchlist",
                 description=f"Watch up to {self.s.watchlist_limit} companies: Elfred checks their pricing, positioning "
                             "and customer pages and shows which ones turn naughty, with receipts.",
-                price=2900, currency="EUR", billing_type="recurring", billing_period="every-month", tax_category="saas",
+                price=900, currency="EUR", billing_type="recurring", billing_period="every-month", tax_category="saas",
             ),
         }
         specs.update({
@@ -118,8 +122,8 @@ class Billing:
         return out
 
     def product_kind(self, product_id: str) -> str | None:
-        for kind in (RECEIPT_PRODUCT, WATCHLIST_PRODUCT, *WEB_PRODUCTS):
-            if product_id in (self.db.get_setting(product_setting(kind)), self.db.get_setting(f"creem_product_{kind}")):
+        for kind in (RECEIPT_PRODUCT, WATCHLIST_PRODUCT, REPORTS50_PRODUCT, *WEB_PRODUCTS):
+            if product_id in {self.db.get_setting(product_setting(kind, v)) for v in range(1, PRODUCT_VERSIONS.get(kind, 1) + 1)}:
                 return kind
         return None
 
@@ -229,9 +233,9 @@ class Billing:
                 )
         account_id = await self.ensure_account(customer_id) if kind not in WEB_PRODUCTS else None
         credits_txn = None
-        if kind == RECEIPT_PRODUCT:
+        if kind in (RECEIPT_PRODUCT, REPORTS50_PRODUCT):
             txn = await self.creem.credits.credit(
-                account_id, amount=str(units * self.s.receipts_per_pack), reference=f"order:{order_id}",
+                account_id, amount=str(units * (50 if kind == REPORTS50_PRODUCT else self.s.receipts_per_pack)), reference=f"order:{order_id}",
                 idempotency_key=f"non-order-{order_id}",
             )
             credits_txn = txn.get("id")

@@ -238,12 +238,12 @@ def test_web_contract(stack):
     assert {t["signal"] for t in co["company"]["tracked"]} == {"pricing"}
     ev = next(e for e in co["events"] if e["category"] == "price_up")
     assert ev["beforeQuote"] and ev["afterQuote"] and not ev["major"] and ev["label"] == "neutral"
-    assert c.get("/api/me", headers=h).get_json() == {"credits": 3, "receiptCredits": 3, "watchlist": False, "liveCredits": 1}
+    assert c.get("/api/me", headers=h).get_json() == {"credits": 3, "receiptCredits": 1, "watchlist": False, "liveCredits": 1}
     r1 = c.post("/api/receipts", json={"eventId": ev["id"]}, headers=h).get_json()
     assert r1["category"] == "price_up" and r1["signature"] and r1["hashAfter"]
     assert c.post("/api/receipts", json={"eventId": ev["id"]}, headers=h).get_json()["id"] == r1["id"]  # no second charge
     me = c.get("/api/me", headers=h).get_json()
-    assert me["receiptCredits"] == 2 and me["credits"] == 3  # a receipt spends a receipt credit, never a deck check
+    assert me["receiptCredits"] == 0 and me["credits"] == 3  # a receipt spends a receipt credit, never a deck check
     others = [e for e in co["events"] if e["id"] != ev["id"]]
     for e in others[:2]:
         c.post("/api/receipts", json={"eventId": e["id"]}, headers=h)
@@ -431,22 +431,34 @@ def test_browser_id_is_required(stack):
 def test_receipt_packs_and_reports_are_separate_credits(stack):
     c, r, f = stack.client, stack.r, stack.f
     h = {"x-user-id": "split-browser"}
+    r.db.set_setting("creem_product_receipts_v2", "prod_receipts_v2_9eur")  # the withdrawn €9 pack
     products = r.run(r.billing.ensure_products())
-    assert f.creem.product_store["non-product-receipts-v2"]["price"] == 900  # €9, a new product next to the €5 one
+    assert products["receipts"] != "prod_receipts_v2_9eur"  # pack S is a new €5 product, never the €9 one
+    assert f.creem.product_store["non-product-receipts-v3"]["price"] == 500
+    assert f.creem.product_store["non-product-reports50-v2"]["price"] == 2000
+    assert f.creem.product_store["non-product-watchlist-v2"]["price"] == 900
+    assert c.post("/api/checkout", json={"product": "v2_reports50"}, headers=h).status_code == 200
     start = c.get("/api/me", headers=h).get_json()
     _paid(f, "ch_split_r", products["receipts"], h["x-user-id"], customer="cust_split")
     assert _webhook(c, "evt_split_r", "ch_split_r").status_code == 200
     me = c.get("/api/me", headers=h).get_json()
     assert (me["receiptCredits"], me["credits"]) == (start["receiptCredits"] + 10, start["credits"])
+    _paid(f, "ch_split_l", products["reports50"], h["x-user-id"], customer="cust_split")
+    assert _webhook(c, "evt_split_l", "ch_split_l").status_code == 200
+    me = c.get("/api/me", headers=h).get_json()
+    assert (me["receiptCredits"], me["credits"], me["watchlist"]) == (start["receiptCredits"] + 60, start["credits"], False)
+    assert r.db.one("SELECT 1 FROM entitlements WHERE customer_id = 'cust_split'") is None  # pack L never touches a plan
     _paid(f, "ch_split_s", products["single"], h["x-user-id"], customer="cust_split")
     assert _webhook(c, "evt_split_s", "ch_split_s").status_code == 200
     me = c.get("/api/me", headers=h).get_json()
-    assert (me["receiptCredits"], me["credits"]) == (start["receiptCredits"] + 10, start["credits"] + 1)
-    # A €5 v1 checkout that completes after the switch is still a receipt pack.
+    assert (me["receiptCredits"], me["credits"]) == (start["receiptCredits"] + 60, start["credits"] + 1)
+    # Older receipt-pack checkouts (€5 v1, €9 v2) that complete after the switch are still fulfilled as 10 receipts.
     r.db.set_setting("creem_product_receipts", "prod_receipts_v1")
-    _paid(f, "ch_split_old", "prod_receipts_v1", h["x-user-id"], customer="cust_split")
-    assert _webhook(c, "evt_split_old", "ch_split_old").status_code == 200
-    assert c.get("/api/me", headers=h).get_json()["receiptCredits"] == start["receiptCredits"] + 20
+    for old in ("prod_receipts_v1", "prod_receipts_v2_9eur"):
+        _paid(f, "ch_split_" + old, old, h["x-user-id"], customer="cust_split")
+        assert _webhook(c, "evt_split_" + old, "ch_split_" + old).status_code == 200
+    me = c.get("/api/me", headers=h).get_json()
+    assert (me["receiptCredits"], me["credits"]) == (start["receiptCredits"] + 80, start["credits"] + 1)
 
 
 def test_existing_users_keep_receipt_credits_and_get_free_reports(tmp_path):

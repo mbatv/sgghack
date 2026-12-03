@@ -103,7 +103,7 @@ async def test_deck_claims_wait_for_captures_not_for_history(r, monkeypatch, bac
 
 async def test_onboarding_runs_promises_beside_analysis_and_judges_after_both(r, monkeypatch):
     order = []
-    collected = asyncio.Event()
+    collected, judged = asyncio.Event(), asyncio.Event()
 
     async def nothing(*_, **__):
         return None
@@ -124,20 +124,27 @@ async def test_onboarding_runs_promises_beside_analysis_and_judges_after_both(r,
 
     async def check(*_):
         order.append("judge")
+        judged.set()
+
+    async def ensure_monitor(_):
+        await asyncio.wait_for(judged.wait(), 5)  # would time out if judging waited for monitors
+        await asyncio.sleep(0.05)
+        order.append("monitor")
 
     r.datastore = SimpleNamespace(data={"watching": {}})
     monkeypatch.setattr(companies, "backfill_page", nothing)
     monkeypatch.setattr(companies, "seed_watch_history", lambda *_: 0)
-    monkeypatch.setattr(companies, "ensure_monitor", nothing)
+    monkeypatch.setattr(companies, "ensure_monitor", ensure_monitor)
     monkeypatch.setattr(companies, "analyse_page", analyse_page)
-    monkeypatch.setattr(companies, "refresh_status", lambda _: None)
+    monkeypatch.setattr(companies, "refresh_status", lambda _: order.append("status"))
     monkeypatch.setattr(promises, "find_past_statements", find)
     monkeypatch.setattr(promises, "collect", collect)
     monkeypatch.setattr(promises, "check", check)
     monkeypatch.setattr(elfred, "make_client", lambda **_: None)
 
     await companies.onboard("x", 0.0)
-    assert order == ["analysis started", "past articles", "collect", "analysis done", "judge"]
+    assert order == ["analysis started", "past articles", "collect", "analysis done", "judge",
+                     "status", "monitor", "status"]  # the last status refresh waits for the monitors
 
 
 async def test_promise_extraction_reads_a_shared_url_once_twelve_at_a_time(tmp_path):

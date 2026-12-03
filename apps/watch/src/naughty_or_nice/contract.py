@@ -27,7 +27,7 @@ try:
 except Exception:  # pragma: no cover
     pass
 
-FREE_DEMO_CREDITS = 3  # every new browser gets 3 receipt credits to try the flow
+FREE_DEMO_CREDITS = 1  # every new browser gets 1 receipt (Change Report) credit to try the flow
 FREE_REPORT_CREDITS = 3  # and 3 deck checks, kept apart so receipt packs never buy deck checks
 
 SIGNAL = {"pricing": "pricing", "homepage": "positioning", "customers": "customers", "linkedin": "team", "news": "promises",
@@ -442,7 +442,9 @@ def track_company(user: str, company_id: str, settings=None):
 def checkout():
     u = uid()
     product = (request.get_json(silent=True) or {}).get("product")
-    if not isinstance(product, str) or product not in ("receipts", "watchlist", *WEB_PRODUCTS):
+    if isinstance(product, str):
+        product = product.removeprefix("v2_")
+    if not isinstance(product, str) or product not in ("receipts", "reports50", "watchlist", *WEB_PRODUCTS):
         return jsonify({"error": "bad_request"}), 400
     origin = request.headers.get("Origin", "")
     allowed = {o.strip() for o in rt().s.web_origins.split(",")}
@@ -464,8 +466,9 @@ def grant_web_purchase(conn, uid_: str, kind: str, units: int, receipts_per_pack
         conn.execute("UPDATE web_users SET watchlist = 1, plan_customer_id = ? WHERE uid = ?", (customer_id, uid_))
     elif kind == "live":
         conn.execute("UPDATE web_users SET live_credits = live_credits + ? WHERE uid = ?", (units, uid_))
-    elif kind == "receipts":
-        conn.execute("UPDATE web_users SET credits = credits + ? WHERE uid = ?", (units * receipts_per_pack, uid_))
+    elif kind in ("receipts", "reports50"):  # Change Report packs S and L buy receipt credits only
+        per_pack = 50 if kind == "reports50" else receipts_per_pack
+        conn.execute("UPDATE web_users SET credits = credits + ? WHERE uid = ?", (units * per_pack, uid_))
     else:
         conn.execute("UPDATE web_users SET report_credits = report_credits + ? WHERE uid = ?",
                      (units * WEB_PRODUCTS[kind][2], uid_))

@@ -221,7 +221,6 @@ async def onboard(company_id: str, started: float) -> None:
             watch.unpause()
             watch.commit()
             queue_recheck(p["watch_uuid"])
-        await ensure_monitor(p["id"])
 
     await asyncio.gather(*(one(p) for p in pages))
     log_step("company", company_id, "backfill", started)
@@ -234,8 +233,11 @@ async def onboard(company_id: str, started: float) -> None:
 
     # Pages read their snapshots as soon as this task runs, before the past-article search's network calls can add any.
     analysis = asyncio.create_task(analyse())
+    # Beside analysis and promises: nothing in the report waits for a monitor to be created.
+    monitors = asyncio.gather(*(ensure_monitor(p["id"]) for p in pages), return_exceptions=True)
     await refresh_promises(company_id, analysis=analysis, started=started)
     await analysis
+    await monitors
     refresh_status(company_id)
     logger.info("Company check finished: company_id={} duration_seconds={:.3f}", company_id, time.monotonic() - started)
 

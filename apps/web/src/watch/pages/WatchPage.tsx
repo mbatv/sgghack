@@ -163,7 +163,7 @@ export function WatchPage() {
             {me?.watchlist ? `${WATCH_PRODUCTS.watchlist.name} active` : `${WATCH_PRODUCTS.watchlist.name} · ${WATCH_PRODUCTS.watchlist.price}`}
           </span>
           <span className="watch-plan-sub num">
-            {me ? `${me.credits} receipt ${me.credits === 1 ? 'credit' : 'credits'}` : '…'}
+            {me ? `${me.credits} Change Report ${me.credits === 1 ? 'credit' : 'credits'}` : '…'}
           </span>
         </div>
       </header>
