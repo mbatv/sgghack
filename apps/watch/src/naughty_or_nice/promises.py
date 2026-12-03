@@ -19,6 +19,7 @@ CATEGORY_OUTCOME = {"price_pledge": "price_breached", "employee_disclosure": "em
 SOFT_DAYS = 180
 RECHECK_DAYS = 7
 CHECK_CONCURRENCY = 4
+COLLECT_CONCURRENCY = 12
 JUDGE_SCHEMA = {
     "type": "object",
     "properties": {
@@ -127,7 +128,7 @@ async def collect(db: Database, extractor: Extractor, company_id: str) -> int:
     """Extracts promises from every distinct version of the company's promise-bearing pages and merges them."""
     pages = db.all(f"SELECT * FROM pages WHERE company_id = ? AND kind IN ({','.join('?' * len(PROMISE_PAGES))})",
                    (company_id, *PROMISE_PAGES))
-    sem = asyncio.Semaphore(4)
+    sem = asyncio.Semaphore(COLLECT_CONCURRENCY)
     n = 0
     article_rows = db.all("SELECT key, value FROM settings WHERE key LIKE ?", (f"article:{company_id}:%",))
     article_ids = [int(r["key"].rsplit(":", 1)[1]) for r in article_rows]
@@ -136,6 +137,10 @@ async def collect(db: Database, extractor: Extractor, company_id: str) -> int:
                                                      tuple(article_ids))}) if article_ids else []
     news_page = next((p for p in pages if p["kind"] == "news"), pages[0] if pages else None)
     targets = [(p, p["url"]) for p in pages] + ([(news_page, u) for u in article_urls] if news_page else [])
+    by_url: dict = {}  # two kinds can share a URL (customers on the homepage): read each URL once
+    for page, url in targets:
+        by_url.setdefault(url, page)
+
     async def one_target(page, url):
         nonlocal n
         snaps = [dict(r) for r in db.all("SELECT id, acquired_at, sha256, content FROM snapshots WHERE url = ? AND status = 'ok' ORDER BY acquired_at",
@@ -201,7 +206,7 @@ async def collect(db: Database, extractor: Extractor, company_id: str) -> int:
             )
             n += 1
 
-    await asyncio.gather(*(one_target(p, u) for p, u in targets))
+    await asyncio.gather(*(one_target(p, u) for u, p in by_url.items()))
     return n
 
 

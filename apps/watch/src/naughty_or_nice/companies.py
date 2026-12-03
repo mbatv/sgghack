@@ -137,6 +137,24 @@ async def wait_for_onboarding(company_id: str, timeout: float = 180) -> None:
             logger.info(f"Still onboarding {company_id}; using available company history")
 
 
+async def wait_for_backfill(company_id: str, onboarding: asyncio.Task) -> None:
+    """Return once backfill is over and stored some archive history, or when the onboarding wait ends (finished or
+    out of time). With no archive history at all, that means the full wait, so live reads of the pages can land."""
+    r = rt()
+    # Wait before looking: the first step of `onboarding` takes the company lock, so the pages are all registered.
+    while not (await asyncio.wait({onboarding}, timeout=0.5))[0]:
+        # A page whose backfill failed never gets backfilled_at, so the stage also says when backfill is over.
+        over = r.onboarding_stage.get(company_id) != "archive" or not r.db.one(
+            "SELECT 1 FROM pages WHERE company_id = ? AND backfilled_at IS NULL", (company_id,))
+        if over and r.db.one("SELECT 1 FROM pages p JOIN snapshots s ON s.url = p.url "
+                             "WHERE p.company_id = ? AND s.source = 'time_machine' AND s.status = 'ok'", (company_id,)):
+            return
+
+
+def log_step(job: str, key: str, step: str, started: float) -> None:
+    logger.info("Step finished: job={} id={} step={} at_seconds={:.3f}", job, key, step, time.monotonic() - started)
+
+
 def add_company_by_name(name: str) -> tuple[str, dict]:
     """Finds the company's website, pages and LinkedIn from its name, then adds it like any other."""
     import json as _json
@@ -206,24 +224,40 @@ async def onboard(company_id: str, started: float) -> None:
         await ensure_monitor(p["id"])
 
     await asyncio.gather(*(one(p) for p in pages))
+    log_step("company", company_id, "backfill", started)
     r.onboarding_stage[company_id] = "analyse"
-    await asyncio.gather(*(analyse_page(r.db, r.extractor, p["id"]) for p in pages), return_exceptions=True)
-    r.onboarding_stage[company_id] = "promises"
-    await refresh_promises(company_id)
+
+    async def analyse():
+        await asyncio.gather(*(analyse_page(r.db, r.extractor, p["id"]) for p in pages), return_exceptions=True)
+        r.onboarding_stage[company_id] = "promises"
+        log_step("company", company_id, "analysis", started)
+
+    # Pages read their snapshots as soon as this task runs, before the past-article search's network calls can add any.
+    analysis = asyncio.create_task(analyse())
+    await refresh_promises(company_id, analysis=analysis, started=started)
+    await analysis
     refresh_status(company_id)
     logger.info("Company check finished: company_id={} duration_seconds={:.3f}", company_id, time.monotonic() - started)
 
 
-async def refresh_promises(company_id: str, *, find_history: bool = True) -> None:
+async def refresh_promises(company_id: str, *, find_history: bool = True, analysis: asyncio.Task | None = None,
+                           started: float | None = None) -> None:
+    """Find and extract promises, then judge them. Judging waits for `analysis`: price pledges read its events."""
     from . import promises
     from .elfred import make_client
 
     r = rt()
+    started = time.monotonic() if started is None else started
     try:
         if find_history:
             await promises.find_past_statements(r.db, r.tm, company_id, since=r.s.backfill_from[:10])
+            log_step("company", company_id, "past_articles", started)
         await promises.collect(r.db, r.extractor, company_id)
+        log_step("company", company_id, "promise_extraction", started)
+        if analysis is not None:
+            await analysis
         await promises.check(r.db, make_client(max_retries=3), r.s.anthropic_model, r.keenable, company_id)
+        log_step("company", company_id, "promise_judging", started)
         refresh_status(company_id)
     except Exception:
         logger.exception(f"promises for {company_id}")

@@ -27,7 +27,7 @@ from flask import Response, jsonify, request, stream_with_context
 from loguru import logger
 from pydantic import BaseModel, Field
 
-from .companies import company_input, ensure_company, wait_for_onboarding
+from .companies import company_input, ensure_company, log_step, wait_for_backfill, wait_for_onboarding
 from .contract import _full_reply, _view, contract_bp, has_plan, track_company, uid, watchlist_full
 from .db import now_iso
 from .runtime import rt
@@ -35,7 +35,7 @@ from .textmatch import quote_on_page
 from .website_scan import check_website
 
 MAX_PDF = 23 * 1024 * 1024
-VERIFY_CONCURRENCY = 4
+VERIFY_CONCURRENCY = 8
 SCAN_TIMEOUT = 720
 LIVE_DURATION = timedelta(hours=2)
 MAX_ACTIVE_SCANS = 4
@@ -257,6 +257,7 @@ async def run_scan(scan_id: str, pdf: bytes, raw: str) -> None:
 async def check_deck(scan_id: str, pdf: bytes, raw: str) -> dict:
     from .elfred import make_client
 
+    started = time.monotonic()
     emit(scan_id, {"type": "stage", "stage": "extract"})
     async with make_client(max_retries=3) as client:
         resp = await client.beta.messages.parse(
@@ -272,7 +273,12 @@ async def check_deck(scan_id: str, pdf: bytes, raw: str) -> dict:
     if resp.stop_reason in ("refusal", "max_tokens") or resp.parsed_output is None:
         raise RuntimeError("could not read the deck")
     deck = resp.parsed_output
+    log_step("deck", scan_id, "deck_read", started)
     emit(scan_id, {"type": "stage", "stage": "discover"})
+    claims = [{"id": f"c{i + 1}", "text": c.text, "type": c.type, "page": c.page, "query": c.query, "status": "pending", "sources": []}
+              for i, c in enumerate(deck.claims[:15])]
+    for c in claims:  # shown while the company is still being found
+        emit(scan_id, {"type": "claim", "claim": {k: v for k, v in c.items() if k != "query"}})
     company_id = await asyncio.to_thread(ensure_company, raw, deck.company)
     view = _view(company_id)
     company = view["company"]["name"]
@@ -281,18 +287,14 @@ async def check_deck(scan_id: str, pdf: bytes, raw: str) -> dict:
         url = f"https://{view['company']['domain']}/"
     rt().db.run("UPDATE scans SET company_id = ? WHERE id = ?", (company_id, scan_id))
     emit(scan_id, {"type": "meta", "company": company, "url": url})
+    log_step("deck", scan_id, "discovery", started)
 
-    claims = [{"id": f"c{i + 1}", "text": c.text, "type": c.type, "page": c.page, "query": c.query, "status": "pending", "sources": []}
-              for i, c in enumerate(deck.claims[:15])]
-    for c in claims:
-        emit(scan_id, {"type": "claim", "claim": {k: v for k, v in c.items() if k != "query"}})
-
+    # Claims need only the stored captures; history findings need the whole onboarding job, so they follow alongside.
     emit(scan_id, {"type": "stage", "stage": "archive"})
-    await wait_for_onboarding(company_id)
+    onboarding = asyncio.create_task(wait_for_onboarding(company_id))
+    await wait_for_backfill(company_id, onboarding)
     sources = site_sources(company_id)
-    diffs, flags = history_diffs(company_id)
-    for d in diffs:
-        emit(scan_id, {"type": "history", "diff": d})
+    log_step("deck", scan_id, "backfill_wait", started)
     emit(scan_id, {"type": "stage", "stage": "verify"})
     sem = asyncio.Semaphore(VERIFY_CONCURRENCY)
 
@@ -302,9 +304,20 @@ async def check_deck(scan_id: str, pdf: bytes, raw: str) -> dict:
         emit(scan_id, {"type": "claim", "claim": {k: v for k, v in done.items() if k != "query"}})
         return done
 
+    async def history():
+        await onboarding
+        diffs, flags = history_diffs(company_id)
+        for d in diffs:
+            emit(scan_id, {"type": "history", "diff": d})
+        log_step("deck", scan_id, "history", started)
+        return diffs, flags
+
     async with asyncio.TaskGroup() as group:
+        past = group.create_task(history())
         tasks = [group.create_task(one(c)) for c in claims]
     checked = [task.result() for task in tasks]
+    diffs, flags = past.result()
+    log_step("deck", scan_id, "claims_and_history", started)
 
     if not diffs and not any(c.get("sources") for c in checked):
         raise NotEnoughData(f"Elfred found no public source for any claim and no website history for {company}.")
