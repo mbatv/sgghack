@@ -360,3 +360,16 @@ def test_unknown_period_does_not_hide_a_price_rise():
     assert types(ev) == [("price_increase", "naughty"), ("price_increase", "naughty")]
     ev = events_for_series("pricing", series([plan("Pro", 10, period="month")], [plan("Pro", 100, period="year")], [plan("Pro", 100, period="year")]))
     assert types(ev) == [("billing_changed", "neutral")]  # two known, different periods: not comparable
+
+
+
+def test_headcount_drops_and_slow_slides():
+    emp = lambda n: [{"key": "employees", "name": "employees", "value": n, "quote": f"View all {n} employees"}]
+    ev = events_for_series("linkedin", series(emp(100), emp(98), emp(80), emp(80)))
+    assert types(ev) == [("headcount_down", "naughty")] and "20%" in ev[0].reason
+    ev = events_for_series("linkedin", series(emp(100), emp(93), emp(87), emp(84), emp(84)))  # slow slide: 16% over three steps
+    assert types(ev) == [("headcount_down", "naughty")]
+    ev = events_for_series("linkedin", series(emp(20), emp(23), emp(23)))  # 15% but only 3 people
+    assert ev == []
+    ev = events_for_series("linkedin", series(emp(100), emp(60), emp(100), emp(100)))  # one odd read
+    assert ev == []

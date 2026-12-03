@@ -17,6 +17,8 @@ CREATE TABLE IF NOT EXISTS companies (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     tag_uuid TEXT,
+    domain TEXT,
+    discovery_json TEXT,
     is_test INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
 );
@@ -24,7 +26,7 @@ CREATE TABLE IF NOT EXISTS companies (
 CREATE TABLE IF NOT EXISTS pages (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
-    kind TEXT NOT NULL CHECK (kind IN ('pricing', 'homepage', 'customers')),
+    kind TEXT NOT NULL CHECK (kind IN ('pricing', 'homepage', 'customers', 'linkedin', 'news')),
     url TEXT NOT NULL,
     watch_uuid TEXT UNIQUE,
     monitor_id TEXT,
@@ -135,6 +137,28 @@ CREATE TABLE IF NOT EXISTS receipt_requests (
     updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS promises (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+    page_id INTEGER NOT NULL REFERENCES pages(id) ON DELETE CASCADE,
+    fingerprint TEXT NOT NULL UNIQUE,
+    what TEXT NOT NULL,
+    category TEXT NOT NULL,
+    quote TEXT NOT NULL,
+    deadline_text TEXT,
+    deadline TEXT,
+    soft_deadline INTEGER NOT NULL DEFAULT 0,
+    first_seen TEXT NOT NULL,
+    first_snapshot_id INTEGER REFERENCES snapshots(id),
+    last_seen TEXT NOT NULL,
+    last_snapshot_id INTEGER REFERENCES snapshots(id),
+    still_on_page INTEGER NOT NULL DEFAULT 1,
+    status TEXT NOT NULL DEFAULT 'pending',
+    reason TEXT,
+    evidence_json TEXT,
+    checked_at TEXT
+);
+
 CREATE TABLE IF NOT EXISTS receipts (
     id TEXT PRIMARY KEY,
     body_json TEXT NOT NULL,
@@ -163,6 +187,39 @@ _init_lock = threading.Lock()
 _initialised: set[str] = set()
 
 
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Brings an older database up to the current schema, keeping every row."""
+    row = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='pages'").fetchone()
+    if row and "'linkedin'" not in row[0]:
+        conn.executescript("""
+            PRAGMA foreign_keys = OFF;
+            BEGIN;
+            ALTER TABLE pages RENAME TO pages_old;
+            CREATE TABLE pages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+                kind TEXT NOT NULL CHECK (kind IN ('pricing', 'homepage', 'customers', 'linkedin', 'news')),
+                url TEXT NOT NULL,
+                watch_uuid TEXT UNIQUE,
+                monitor_id TEXT,
+                monitor_secret TEXT,
+                last_run_seen TEXT,
+                backfilled_at TEXT,
+                UNIQUE (company_id, kind)
+            );
+            INSERT INTO pages (id, company_id, kind, url, watch_uuid, monitor_id, monitor_secret, last_run_seen, backfilled_at)
+                SELECT id, company_id, kind, url, watch_uuid, monitor_id, monitor_secret, last_run_seen, backfilled_at FROM pages_old;
+            DROP TABLE pages_old;
+            COMMIT;
+            PRAGMA foreign_keys = ON;
+        """)
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(companies)").fetchall()}
+    if cols and "domain" not in cols:
+        conn.execute("ALTER TABLE companies ADD COLUMN domain TEXT")
+    if cols and "discovery_json" not in cols:
+        conn.execute("ALTER TABLE companies ADD COLUMN discovery_json TEXT")
+
+
 def now_iso() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -175,6 +232,7 @@ class Database:
         with _init_lock:
             if self.path not in _initialised:
                 with self.connect() as conn:
+                    _migrate(conn)
                     conn.executescript(SCHEMA)
                 _initialised.add(self.path)
 

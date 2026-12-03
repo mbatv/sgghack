@@ -23,6 +23,8 @@ WATCH_FOR = {
     "pricing": "plan names, prices, free tiers and plans added or removed",
     "homepage": "the main headline and what the company says it does",
     "customers": "customer and partner names added or removed",
+    "linkedin": "employee count, and announcements of launches or plans",
+    "news": "new announcements, launches, and dated plans or promises",
 }
 
 
@@ -37,7 +39,29 @@ def queue_recheck(watch_uuid: str) -> None:
     worker_pool.queue_item_async_safe(update_q, queuedWatchMetaData.PrioritizedItem(priority=1, item={"uuid": watch_uuid}))
 
 
-def add_company(name: str, urls: dict[str, str], *, is_test: bool = False) -> str:
+async def discover(name: str):
+    from .discovery import Discoverer, claude_chooser
+
+    r = rt()
+    return await Discoverer(r.keenable, r.tm, chooser=claude_chooser, since=r.s.backfill_from).discover(name)
+
+
+def add_company_by_name(name: str) -> tuple[str, dict]:
+    """Finds the company's website, pages and LinkedIn from its name, then adds it like any other."""
+    import json as _json
+
+    r = rt()
+    if r.db.one("SELECT 1 FROM companies WHERE id = ?", (slug(name),)):
+        raise ValueError(f"{name} is already on the list")
+    found = r.run(discover(name), timeout=240)
+    if not found.domain:
+        raise ValueError(f"Could not find a website for {name!r}: " + "; ".join(found.notes or ["no results"]))
+    cid = add_company(name, found.pages, domain=found.domain, discovery=_json.dumps(found.as_dict()))
+    return cid, found.as_dict()
+
+
+def add_company(name: str, urls: dict[str, str], *, is_test: bool = False, domain: str | None = None,
+                discovery: str | None = None) -> str:
     """Creates the company and its watches (paused) and starts the backfill in the background."""
     r = rt()
     ds = r.datastore
@@ -45,11 +69,11 @@ def add_company(name: str, urls: dict[str, str], *, is_test: bool = False) -> st
     if r.db.one("SELECT 1 FROM companies WHERE id = ?", (company_id,)):
         raise ValueError(f"{name} is already on the list")
     tag_uuid = ds.add_tag(f"🎅 {name}")
-    r.db.run("INSERT INTO companies (id, name, tag_uuid, is_test, created_at) VALUES (?, ?, ?, ?, ?)",
-             (company_id, name, tag_uuid, int(is_test), now_iso()))
+    r.db.run("INSERT INTO companies (id, name, tag_uuid, is_test, created_at, domain, discovery_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
+             (company_id, name, tag_uuid, int(is_test), now_iso(), domain, discovery))
     for kind, url in urls.items():
         url = (url or "").strip()
-        if not url:
+        if not url or kind not in WATCH_FOR:
             continue
         if not url.startswith(("http://", "https://")):
             raise ValueError(f"{kind} URL must start with http(s)://")
@@ -81,7 +105,20 @@ async def onboard(company_id: str) -> None:
             queue_recheck(p["watch_uuid"])
         await ensure_monitor(p["id"])
     await asyncio.gather(*(analyse_page(r.db, r.extractor, p["id"]) for p in pages), return_exceptions=True)
+    await refresh_promises(company_id)
     refresh_status(company_id)
+
+
+async def refresh_promises(company_id: str) -> None:
+    from . import promises
+    from .elfred import make_client
+
+    r = rt()
+    try:
+        await promises.collect(r.db, r.extractor, company_id)
+        await promises.check(r.db, make_client(max_retries=3), r.s.anthropic_model, r.keenable, company_id)
+    except Exception:
+        logger.exception(f"promises for {company_id}")
 
 
 def seed_watch_history(watch_uuid: str, url: str) -> int:

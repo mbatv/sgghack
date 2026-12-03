@@ -167,6 +167,10 @@ def events_for_series(kind: str, series: list[Obs]) -> list[Event]:
         return _customer_events(obs)
     if kind == "homepage":
         return _headline_events(obs)
+    if kind == "linkedin":
+        return _headcount_events(obs)
+    if kind in ("news", "promises"):
+        return []  # these pages feed promises, which have their own check
     raise ValueError(f"unknown kind {kind!r}")
 
 
@@ -399,4 +403,35 @@ def _headline_events(obs: list[Obs]) -> list[Event]:
                        obs[t].at, "headline", before, after, bref, obs[t].ref, t == len(obs) - 1)
         events.append(ev)
         last_change_at = obs[t].at
+    return events
+
+
+# ---- LinkedIn headcount ---------------------------------------------------------------------------
+
+HEADCOUNT_SHARE = 0.15
+HEADCOUNT_MIN = 5
+
+
+def _headcount_events(obs: list[Obs]) -> list[Event]:
+    """Employees on LinkedIn, measured against the last reported level, so a slow slide is caught as well as a drop."""
+    series = [(o, next((f for f in o.facts or [] if f["key"] == "employees"), None)) for o in obs]
+    series = [(o, f) for o, f in series if f is not None]
+    if len(series) < 2:
+        return []
+    raw = {"employees": [f["value"] for _, f in series]}
+    smooth, _ = _smooth(raw)
+    vals = smooth["employees"]
+    events: list[Event] = []
+    base_i = 0
+    for t in range(1, len(series)):
+        base, cur = vals[base_i], vals[t]
+        delta = cur - base
+        if base and abs(delta) >= HEADCOUNT_MIN and abs(delta) / base >= HEADCOUNT_SHARE:
+            before, after = series[base_i][1], series[t][1]
+            down = delta < 0
+            events.append(Event("linkedin", "headcount_down" if down else "headcount_up", "naughty" if down else "nice",
+                                f"Employees on LinkedIn {'down' if down else 'up'} {abs(delta) / base:.0%}: {base:,} -> {cur:,}",
+                                series[t][0].at, "employees", before, after, series[base_i][0].ref, series[t][0].ref,
+                                t == len(series) - 1))
+            base_i = t
     return events

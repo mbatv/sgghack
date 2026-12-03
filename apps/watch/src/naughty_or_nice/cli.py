@@ -132,6 +132,30 @@ def seed(path: str, base: str, datastore: str) -> int:
     return 1 if failures else 0
 
 
+def add(name: str, base: str, datastore: str) -> int:
+    """Adds one company by name: the server finds its website, pages and LinkedIn."""
+    settings = json.loads(open(os.path.join(datastore, "changedetection.json"), encoding="utf-8").read())
+    token = (settings.get("settings") or {}).get("application", {}).get("api_access_token")
+    req = urllib.request.Request(f"{base}/non/admin-api/companies", data=json.dumps({"name": name}).encode(), method="POST",
+                                 headers={"Content-Type": "application/json", "x-api-key": token or ""})
+    try:
+        with urllib.request.urlopen(req, timeout=300) as resp:
+            out = json.loads(resp.read())
+    except urllib.error.HTTPError as e:
+        print(f"{name}: {e.code} {e.read().decode()[:300]}")
+        return 1
+    d = out.get("discovered") or {}
+    print(f"{name}: added as {out['company_id']} ({d.get('domain')})")
+    for k, v in (d.get("pages") or {}).items():
+        print(f"  {k:9s} {v}")
+    if d.get("linkedin_evidence"):
+        print(f"  LinkedIn accepted: {d['linkedin_evidence']}")
+    for n in d.get("notes") or []:
+        print(f"  note: {n}")
+    print(f"  {base}/non/c/{out['company_id']}  (history backfill and promise checks run in the background)")
+    return 0
+
+
 def serve(port: int, datastore: str) -> int:
     os.makedirs(datastore, exist_ok=True)
     if not os.path.exists(os.path.join(datastore, "changedetection.json")):
@@ -153,6 +177,10 @@ def main() -> None:
     sp.add_argument("file")
     sp.add_argument("--base", default="http://localhost:5055")
     sp.add_argument("--datastore", default=str(ROOT / "data" / "datastore"))
+    ad = sub.add_parser("add", help="put one company on the list by name (server must be running)")
+    ad.add_argument("name")
+    ad.add_argument("--base", default="http://localhost:5055")
+    ad.add_argument("--datastore", default=str(ROOT / "data" / "datastore"))
     sv = sub.add_parser("serve", help="start changedetection.io with the plugin")
     sv.add_argument("--port", type=int, default=5055)
     sv.add_argument("--datastore", default=str(ROOT / "data" / "datastore"))
@@ -163,5 +191,7 @@ def main() -> None:
         sys.exit(asyncio.run(setup_creem()))
     if a.cmd == "seed":
         sys.exit(seed(a.file, a.base, a.datastore))
+    if a.cmd == "add":
+        sys.exit(add(a.name, a.base, a.datastore))
     if a.cmd == "serve":
         serve(a.port, a.datastore)

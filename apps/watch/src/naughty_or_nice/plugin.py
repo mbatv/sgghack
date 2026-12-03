@@ -49,7 +49,7 @@ def update_finalize(update_handler, watch, datastore, processing_exception):
         return
     uuid = watch.get("uuid") if hasattr(watch, "get") else None
     r = rt()
-    page = r.db.one("SELECT id, company_id FROM pages WHERE watch_uuid = ?", (uuid,)) if uuid else None
+    page = r.db.one("SELECT id, company_id, kind FROM pages WHERE watch_uuid = ?", (uuid,)) if uuid else None
     if page is None:
         return
     from .companies import refresh_status
@@ -57,6 +57,10 @@ def update_finalize(update_handler, watch, datastore, processing_exception):
 
     async def go():
         await analyse_page(r.db, r.extractor, page["id"], source="live")
+        if page["kind"] in ("homepage", "news", "linkedin"):
+            from .companies import refresh_promises
+
+            await refresh_promises(page["company_id"])
         refresh_status(page["company_id"])
 
     r.submit(go())
@@ -80,7 +84,12 @@ def _start_poller() -> None:
         while True:
             time.sleep(60)
             r = rt()
-            for job in (poll_monitors(), _drain_creem_cli(), r.billing.retry_failed_reversals(), r.billing.recover_stale_charges()):
+            jobs = [poll_monitors(), _drain_creem_cli(), r.billing.retry_failed_reversals(), r.billing.recover_stale_charges()]
+            if int(time.time()) % 86400 < 60:  # once a day: promises whose deadline has passed
+                from .companies import refresh_promises
+
+                jobs += [refresh_promises(row["id"]) for row in r.db.all("SELECT id FROM companies")]
+            for job in jobs:
                 try:
                     r.run(job, timeout=120)
                 except Exception:

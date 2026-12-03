@@ -15,6 +15,18 @@
 <td class="small">{% if p.watch_uuid %}<a href="/diff/{{ p.watch_uuid }}">diffs</a>{% endif %}</td></tr>{% endfor %}
 </tbody></table>
 
+{% if v.company.discovery %}<p class="small muted">Found from the name: website <span class="mono">{{ v.company.discovery.domain }}</span>{% if v.company.discovery.linkedin_evidence %}; LinkedIn accepted because {{ v.company.discovery.linkedin_evidence }}{% endif %}.{% for n in v.company.discovery.notes %} {{ n }}.{% endfor %}</p>{% endif %}
+
+<h3>Promises</h3>
+{% if not v.promises %}<p class="muted">No dated promises found on the homepage, blog or LinkedIn history yet.</p>{% else %}
+<table><thead><tr><th>Promise</th><th>Made</th><th>Due</th><th>Status</th></tr></thead><tbody>
+{% for p in v.promises %}<tr><td><strong>{{ p.what }}</strong><div class="quote small">“{{ p.quote }}”</div>
+{% for e in p.evidence %}<div class="small">Evidence ({{ e.kind }}{% if e.date %}, {{ e.date }}{% endif %}): “{{ e.quote }}” <a href="{{ e.url }}" rel="noopener nofollow">source</a></div>{% endfor %}</td>
+<td class="small">{{ p.first_seen[:10] }}{% if not p.still_on_page %}<br><span class="muted">gone from the page after {{ p.last_seen[:10] }}</span>{% endif %}</td>
+<td class="small">{{ p.deadline or '-' }}{% if p.soft_deadline %}<br><span class="muted">"{{ p.deadline_text }}": six months</span>{% elif p.deadline_text %}<br><span class="muted">"{{ p.deadline_text }}"</span>{% endif %}</td>
+<td><span class="badge {{ {'kept':'nice','missed':'naughty','dropped':'naughty'}.get(p.status, 'neutral') }}">{{ p.status }}</span></td></tr>{% endfor %}
+</tbody></table>{% endif %}
+
 <h3>Timeline</h3>
 {% if not v.events %}<p class="muted">No events yet. {% if vd.status == 'unknown' %}Not enough history to judge.{% else %}Nothing naughty, nothing nice: the pages held steady.{% endif %}</p>{% endif %}
 <div class="card" {% if not v.events %}hidden{% endif %}>
@@ -26,7 +38,7 @@
 <div class="receipt"><div class="small muted">Before{% if e.before_snapshot_id %} · <a href="{{ url_for('naughty_or_nice.snapshot', snapshot_id=e.before_snapshot_id) }}">snapshot</a>{% endif %}</div>
 {% if e.before %}<div class="quote">“{{ e.before.quote }}”</div>{% else %}<div class="small muted">Not on the page.</div>{% endif %}</div>
 <div class="receipt"><div class="small muted">After{% if e.after_snapshot_id %} · <a href="{{ url_for('naughty_or_nice.snapshot', snapshot_id=e.after_snapshot_id) }}">snapshot</a>{% endif %}</div>
-{% if e.after %}<div class="quote">“{{ e.after.quote }}”</div>{% else %}<div class="small muted">No longer on the page.</div>{% endif %}</div>
+{% if e.after %}<div class="quote">“{{ e.after.quote }}”</div>{% if e.after.url %}<a class="small" href="{{ e.after.url }}" rel="noopener nofollow">source</a>{% endif %}{% else %}<div class="small muted">No longer on the page.</div>{% endif %}</div>
 </div></div>
 {% endfor %}</div>
 <script>

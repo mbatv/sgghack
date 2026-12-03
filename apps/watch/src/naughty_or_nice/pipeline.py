@@ -77,6 +77,8 @@ async def _analyse_page(db: Database, extractor: Extractor, page_id: int, *, sou
     page = db.one("SELECT * FROM pages WHERE id = ?", (page_id,))
     if page is None:
         raise KeyError(page_id)
+    if page["kind"] == "news":
+        return []  # blog/changelog pages only feed promises
     snaps = db.all("SELECT id, acquired_at, content FROM snapshots WHERE url = ? AND status = 'ok' ORDER BY acquired_at",
                    (page["url"],))
     sem = asyncio.Semaphore(4)
@@ -122,6 +124,9 @@ def company_view(db: Database, company_id: str, *, history_start: str, window_da
         raise KeyError(company_id)
     pages = db.all("SELECT * FROM pages WHERE company_id = ? ORDER BY kind", (company_id,))
     page_cov = []
+    promises = [dict(r) for r in db.all("SELECT * FROM promises WHERE company_id = ? ORDER BY first_seen", (company_id,))]
+    for pr in promises:
+        pr["evidence"] = json.loads(pr["evidence_json"]) if pr["evidence_json"] else []
     page_rows = []
     for p in pages:
         times = [r["acquired_at"] for r in db.all("SELECT acquired_at FROM snapshots WHERE url = ? AND status = 'ok'", (p["url"],))]
@@ -130,7 +135,8 @@ def company_view(db: Database, company_id: str, *, history_start: str, window_da
             "SELECT s.acquired_at FROM snapshots s JOIN extractions e ON e.sha256 = s.sha256 AND e.kind = ? AND e.version = ? "
             "WHERE s.url = ? AND s.status = 'ok' AND e.facts_json != '[]'", (p["kind"], EXTRACTOR_VERSION, p["url"]))]
         c = coverage(read, history_start, now)
-        page_cov.append(c)
+        if p["kind"] != "news":  # blog pages carry promises, not facts: they don't count toward coverage
+            page_cov.append(c)
         page_rows.append({**dict(p), "covered": c[0], "wanted": c[1], "snapshots": len(times), "read": len(read)})
     events = [dict(r) for r in db.all("SELECT * FROM events WHERE company_id = ? ORDER BY occurred_at DESC, id DESC", (company_id,))]
     for e in events:
@@ -138,7 +144,9 @@ def company_view(db: Database, company_id: str, *, history_start: str, window_da
         e["after"] = json.loads(e["after_json"]) if e["after_json"] else None
     v = verdict(events, page_cov, history_start=history_start, window_days=window_days,
                 min_coverage=min_coverage, now=now or datetime.now(UTC))
-    return {"company": dict(company), "pages": page_rows, "events": events, "verdict": asdict(v)}
+    company_d = dict(company)
+    company_d["discovery"] = json.loads(company_d["discovery_json"]) if company_d.get("discovery_json") else None
+    return {"company": company_d, "pages": page_rows, "events": events, "verdict": asdict(v), "promises": promises}
 
 
 def the_list(db: Database, **kw) -> list[dict]:

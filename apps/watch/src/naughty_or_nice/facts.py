@@ -17,8 +17,8 @@ from pydantic import BaseModel, Field
 from .textmatch import (amount_in_quote, locate, name_key, name_near_quote, normalise, percent_in_quote, quote_on_page,
                         text_in_quote)
 
-Kind = Literal["pricing", "homepage", "customers"]
-KINDS: tuple[str, ...] = ("pricing", "homepage", "customers")
+Kind = Literal["pricing", "homepage", "customers", "linkedin", "promises"]
+KINDS: tuple[str, ...] = ("pricing", "homepage", "customers", "linkedin", "promises")
 EXTRACTOR_VERSION = "elfred-4"
 
 
@@ -54,7 +54,32 @@ class CustomersExtraction(BaseModel):
     customers: list[Customer]
 
 
+class LinkedinNumber(BaseModel):
+    value: int = Field(description="The number as an integer, e.g. 1224 for '1,224'.")
+    quote: str = Field(description="Verbatim text from the page containing the number, e.g. 'View all 1,224 employees'.")
+
+
+class LinkedinExtraction(BaseModel):
+    employees: LinkedinNumber | None = Field(description="Employees on LinkedIn ('View all N employees'); null if not shown. Not the company-size band.")
+    followers: LinkedinNumber | None = Field(description="Followers count; null if not shown.")
+    tagline: Headline | None = Field(description="The company's one-line description under its name, if any.")
+
+
+class Promise(BaseModel):
+    what: str = Field(description="What the company committed to, in a few words, e.g. 'Launch EU data centre'.")
+    quote: str = Field(description="Verbatim text from the page that makes the commitment. Copy it exactly.")
+    deadline_text: str | None = Field(description="The timing exactly as written, e.g. 'Q3 2025', 'next month', 'coming soon', 'this year'; null if none.")
+    deadline: str | None = Field(description="That timing as a calendar date YYYY-MM-DD (end of the period), worked out from the capture date given; null if no timing is stated or it is only 'soon'.")
+    category: Literal["launch", "feature", "expansion", "availability", "metric", "other"]
+
+
+class PromisesExtraction(BaseModel):
+    promises: list[Promise]
+
+
 EXTRACTION_MODELS: dict[str, type[BaseModel]] = {
+    "linkedin": LinkedinExtraction,
+    "promises": PromisesExtraction,
     "pricing": PricingExtraction,
     "homepage": HomepageExtraction,
     "customers": CustomersExtraction,
@@ -125,6 +150,48 @@ def verify(kind: str, extraction: BaseModel, content: str) -> tuple[list[dict], 
                 drop(fact, "quote_not_on_page")
             elif not text_in_quote(c.name, c.quote):
                 drop(fact, "name_not_in_quote")
+            elif fact["key"] in seen:
+                drop(fact, "duplicate")
+            else:
+                seen.add(fact["key"])
+                kept.append(fact)
+    elif kind == "linkedin":
+        assert isinstance(extraction, LinkedinExtraction)
+        for key in ("employees", "followers"):
+            num = getattr(extraction, key)
+            if num is None:
+                continue
+            fact = {"key": key, "name": key, "value": int(num.value), "quote": num.quote}
+            if num.value < 0:
+                drop(fact, "negative")
+            elif not quote_on_page(num.quote, content):
+                drop(fact, "quote_not_on_page")
+            elif not amount_in_quote(num.value, num.quote):
+                drop(fact, "amount_not_in_quote")
+            else:
+                kept.append(fact)
+        if extraction.tagline is not None:
+            t = extraction.tagline
+            fact = {"key": "tagline", "name": "tagline", "text": t.text, "quote": t.quote}
+            if quote_on_page(t.quote, content) and text_in_quote(t.text, t.quote):
+                kept.append(fact)
+            elif (span := locate(t.text, content)) is not None:
+                kept.append({**fact, "quote": span})
+            else:
+                drop(fact, "quote_not_on_page")
+
+    elif kind == "promises":
+        assert isinstance(extraction, PromisesExtraction)
+        for pr in extraction.promises:
+            fact = pr.model_dump()
+            fact["key"] = name_key(pr.what)[:80]
+            fact["name"] = pr.what
+            if not fact["key"]:
+                drop(fact, "empty_name")
+            elif not quote_on_page(pr.quote, content):
+                drop(fact, "quote_not_on_page")
+            elif pr.deadline_text and not text_in_quote(pr.deadline_text, pr.quote) and not name_near_quote(pr.deadline_text, pr.quote, content):
+                drop(fact, "deadline_not_on_page")
             elif fact["key"] in seen:
                 drop(fact, "duplicate")
             else:

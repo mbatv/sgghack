@@ -361,16 +361,21 @@ def admin_api_add_company():
     given = request.headers.get("x-api-key", "")
     if not token or not hmac.compare_digest(token, given):
         return jsonify({"error": "unauthorized"}), 401
+    from .companies import add_company_by_name
+
     body = request.get_json(silent=True) or {}
     name = str(body.get("name") or "").strip()
-    urls = {k: str(body.get(k) or "").strip() for k in ("pricing", "homepage", "customers")}
-    if not name or not any(urls.values()):
-        return jsonify({"error": "invalid_company", "message": "name and at least one page URL"}), 400
+    urls = {k: str(body.get(k) or "").strip() for k in ("pricing", "homepage", "customers", "linkedin", "news")}
+    if not name:
+        return jsonify({"error": "invalid_company", "message": "give a name (page URLs are optional)"}), 400
     try:
-        cid = create(name, urls, is_test=bool(body.get("is_test")))
+        if any(urls.values()):
+            cid, found = create(name, urls, is_test=bool(body.get("is_test"))), None
+        else:
+            cid, found = add_company_by_name(name)  # find the website, pages and LinkedIn from the name
     except ValueError as e:
         return jsonify({"error": "invalid_company", "message": str(e)}), 409
-    return jsonify({"company_id": cid}), 201
+    return jsonify({"company_id": cid, "discovered": found}), 201
 
 
 # ---- admin (behind changedetection.io's own login, when a password is set) ------------------------
@@ -379,15 +384,20 @@ def admin_api_add_company():
 def add_company():
     from .companies import add_company as create
 
+    from .companies import add_company_by_name
+
     error = None
     if request.method == "POST":
         name = request.form.get("name", "").strip()
-        urls = {k: request.form.get(k, "").strip() for k in ("pricing", "homepage", "customers")}
-        if not name or not any(urls.values()):
-            error = "Give a name and at least one page."
+        urls = {k: request.form.get(k, "").strip() for k in ("pricing", "homepage", "customers", "linkedin")}
+        if not name:
+            error = "Give the company's name."
         else:
             try:
-                cid = create(name, urls, is_test=bool(request.form.get("is_test")))
+                if any(urls.values()):
+                    cid = create(name, urls, is_test=bool(request.form.get("is_test")))
+                else:
+                    cid, _ = add_company_by_name(name)
                 return redirect(url_for("naughty_or_nice.company", company_id=cid))
             except ValueError as e:
                 error = str(e)

@@ -68,6 +68,24 @@ PROMPT_V2 = {
     ),
 }
 
+NEW_KINDS = {
+    "linkedin": (
+        "This is a company's LinkedIn page. Give the employee count shown ('View all N employees'), the followers count, "
+        "and the one-line description under the company name. Use null for anything not shown. Ignore people, posts by "
+        "people and job ads."
+    ),
+    "promises": (
+        "List the commitments this page makes about the company's own future: launches, features, expansions, "
+        "availability, or targets it says it will reach, especially with a time ('in Q3', 'next month', 'by 2026', "
+        "'coming soon'). This page was captured on {captured_at}: work out each deadline as a calendar date from that "
+        "day (the end of the period: 'Q3 2025' is 2025-09-30, 'next month' is the last day of the following month). "
+        "Leave out: marketing slogans and vision statements, things already done, offers and discounts, and claims by "
+        "other companies. If there are none, return an empty list."
+    ),
+}
+for _p in (PROMPT_V1, PROMPT_V2):
+    _p.update(NEW_KINDS)
+
 PROMPTS = {"v1": PROMPT_V1, "v2": PROMPT_V2}
 # Chosen on the eval (apps/watch/eval): v2 prompt + repair retry, 120/120 runs perfect vs baseline micro F1 0.891.
 DEFAULT_PROMPT = "v2"
@@ -154,11 +172,12 @@ class ClaudeExtractor:
             raise RuntimeError("no structured output returned")
         return response
 
-    async def extract_detailed(self, kind: str, content: str) -> dict:
+    async def extract_detailed(self, kind: str, content: str, captured_at: str | None = None) -> dict:
         if len(content) > MAX_PAGE_CHARS:
             # Not truncated silently: the snapshot becomes a gap, and the receipt request fails and is refunded.
             raise PageTooLong(f"page is {len(content)} characters; the limit is {MAX_PAGE_CHARS}")
-        first_turn = {"role": "user", "content": f"{self._instructions(kind)}\n\n<page>\n{content}\n</page>"}
+        instructions = self._instructions(kind).replace("{captured_at}", (captured_at or "")[:10] or "an unknown date")
+        first_turn = {"role": "user", "content": f"{instructions}\n\n<page>\n{content}\n</page>"}
         responses = [await self._call(kind, [first_turn])]
         kept, dropped = verify(kind, responses[0].parsed_output, content)
 
@@ -187,8 +206,8 @@ class ClaudeExtractor:
         return {"kept": kept, "dropped": dropped, "model": responses[-1].model, "usage": usage, "calls": len(responses),
                 "stop_reason": responses[-1].stop_reason}
 
-    async def extract(self, kind: str, content: str) -> tuple[list[dict], list[dict], str]:
-        out = await self.extract_detailed(kind, content)
+    async def extract(self, kind: str, content: str, captured_at: str | None = None) -> tuple[list[dict], list[dict], str]:
+        out = await self.extract_detailed(kind, content, captured_at)
         return out["kept"], out["dropped"], out["model"]
 
 
@@ -208,13 +227,14 @@ def content_hash(content: str) -> str:
     return hashlib.sha256(content.encode("utf-8")).hexdigest()
 
 
-async def extract_cached(db: Database, extractor: Extractor, kind: str, content: str) -> ExtractionResult:
+async def extract_cached(db: Database, extractor: Extractor, kind: str, content: str, captured_at: str | None = None) -> ExtractionResult:
     sha = content_hash(content)
     row = db.one("SELECT facts_json, dropped_json, model FROM extractions WHERE sha256 = ? AND kind = ? AND version = ?",
                  (sha, kind, EXTRACTOR_VERSION))
     if row:
         return ExtractionResult(json.loads(row["facts_json"]), json.loads(row["dropped_json"]), row["model"], True)
-    facts, dropped, model = await extractor.extract(kind, content)
+    facts, dropped, model = (await extractor.extract(kind, content, captured_at) if captured_at
+                             else await extractor.extract(kind, content))
     db.run(
         "INSERT OR IGNORE INTO extractions (sha256, kind, version, facts_json, dropped_json, model, created_at) "
         "VALUES (?, ?, ?, ?, ?, ?, ?)",
