@@ -254,3 +254,18 @@ def test_percent_only_plan_is_not_free():
     assert ev == []
     ev = events_for_series("pricing", series([fee(3.9, 0), plan("Pro", 49)], [plan("Pro", 49)], [plan("Pro", 49)]))
     assert types(ev) == [("plan_removed", "naughty")]  # not "free tier removed"
+
+
+def test_unread_snapshots_never_make_a_company_nice(tmp_path):
+    """Snapshots that Elfred could not read (no verified facts) do not count as coverage."""
+    from naughty_or_nice.db import Database
+    from naughty_or_nice.pipeline import company_view, store_snapshot
+    from naughty_or_nice.timemachine import PageRead
+
+    db = Database(tmp_path / "v.db")
+    db.run("INSERT INTO companies (id, name, created_at) VALUES ('x', 'X', '2026-01-01T00:00:00Z')")
+    db.run("INSERT INTO pages (company_id, kind, url) VALUES ('x', 'pricing', 'https://x.test/pricing')")
+    for m in range(1, 13):
+        store_snapshot(db, PageRead("https://x.test/pricing", "ok", f"2026-{m:02d}-01T00:00:00Z", "t", f"page {m}", False, None), "time_machine")
+    v = company_view(db, "x", history_start="2026-01-01T00:00:00Z", now=NOW)
+    assert v["verdict"]["status"] == "unknown" and v["pages"][0]["snapshots"] == 12 and v["pages"][0]["read"] == 0

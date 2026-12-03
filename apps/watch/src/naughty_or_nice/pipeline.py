@@ -11,6 +11,7 @@ from loguru import logger
 
 from .db import Database, dumps, now_iso
 from .elfred import Extractor, content_hash, extract_cached
+from .facts import EXTRACTOR_VERSION
 from .signals import Obs, events_for_series
 from .timemachine import PageRead, TimeMachine
 from .verdict import coverage, verdict
@@ -124,9 +125,13 @@ def company_view(db: Database, company_id: str, *, history_start: str, window_da
     page_rows = []
     for p in pages:
         times = [r["acquired_at"] for r in db.all("SELECT acquired_at FROM snapshots WHERE url = ? AND status = 'ok'", (p["url"],))]
-        c = coverage(times, history_start, now)
+        # Coverage counts only months Elfred actually read with verified facts: a page nobody could read is not "nice".
+        read = [r["acquired_at"] for r in db.all(
+            "SELECT s.acquired_at FROM snapshots s JOIN extractions e ON e.sha256 = s.sha256 AND e.kind = ? AND e.version = ? "
+            "WHERE s.url = ? AND s.status = 'ok' AND e.facts_json != '[]'", (p["kind"], EXTRACTOR_VERSION, p["url"]))]
+        c = coverage(read, history_start, now)
         page_cov.append(c)
-        page_rows.append({**dict(p), "covered": c[0], "wanted": c[1], "snapshots": len(times)})
+        page_rows.append({**dict(p), "covered": c[0], "wanted": c[1], "snapshots": len(times), "read": len(read)})
     events = [dict(r) for r in db.all("SELECT * FROM events WHERE company_id = ? ORDER BY occurred_at DESC, id DESC", (company_id,))]
     for e in events:
         e["before"] = json.loads(e["before_json"]) if e["before_json"] else None
