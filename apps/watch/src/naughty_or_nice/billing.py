@@ -36,11 +36,17 @@ WEB_PRODUCTS = {
     "founder": ("Founder self-check", 2900, 1),
     "live": ("Live meeting", 4900, 1),
 }
-def product_setting(kind: str) -> str:
-    return f"creem_product_{kind}" if kind in WEB_PRODUCTS else f"creem_product_{kind}_v2"
-
-
 ENV_NAME = "NAUGHTY_OR_NICE_API_KEY"
+REPORTS50_PRODUCT = "reports50"
+# A product's price can't change in place: a new version is a new CREEM product. Receipts v3 = pack S €5: v2 was a
+# €9 pack whose setting and idempotency key must not be reused. Watchlist v2 = €9/month (v1 was €29). Every older id
+# is still recognised, so a checkout that completes later is fulfilled as what was bought.
+PRODUCT_VERSIONS = {RECEIPT_PRODUCT: 3, WATCHLIST_PRODUCT: 2, REPORTS50_PRODUCT: 2}
+
+
+def product_setting(kind: str, v: int | None = None) -> str:
+    v = v or PRODUCT_VERSIONS.get(kind, 1)
+    return f"creem_product_{kind}" if v == 1 else f"creem_product_{kind}_v{v}"
 
 
 class BillingError(Exception):
@@ -85,7 +91,7 @@ class Billing:
                             "said, from Keenable Time Machine. One credit per receipt; no snapshot, no charge.",
                 price=500, currency="EUR", billing_type="onetime", tax_category="saas",
             ),
-            "reports50": dict(name="Change Report pack L", description="50 dated Change Reports.",
+            REPORTS50_PRODUCT: dict(name="Change Report pack L", description="50 dated Change Reports.",
                               price=2000, currency="EUR", billing_type="onetime", tax_category="saas"),
             WATCHLIST_PRODUCT: dict(
                 name="Naughty or Nice watchlist",
@@ -109,15 +115,15 @@ class Billing:
                 spec = {**spec, "default_success_url": f"{self.s.public_base_url}/non/checkout/return"}
             product = await self.creem.products.create(
                 spec,
-                idempotency_key=f"non-product-{kind}-v1" if kind in WEB_PRODUCTS else f"non-product-{kind}-v2",
+                idempotency_key=f"non-product-{kind}-v{PRODUCT_VERSIONS.get(kind, 1)}",
             )
             self.db.set_setting(product_setting(kind), product["id"])
             out[kind] = product["id"]
         return out
 
     def product_kind(self, product_id: str) -> str | None:
-        for kind in (RECEIPT_PRODUCT, WATCHLIST_PRODUCT, "reports50", *WEB_PRODUCTS):
-            if product_id in (self.db.get_setting(product_setting(kind)), self.db.get_setting(f"creem_product_{kind}")):
+        for kind in (RECEIPT_PRODUCT, WATCHLIST_PRODUCT, REPORTS50_PRODUCT, *WEB_PRODUCTS):
+            if product_id in {self.db.get_setting(product_setting(kind, v)) for v in range(1, PRODUCT_VERSIONS.get(kind, 1) + 1)}:
                 return kind
         return None
 
@@ -216,23 +222,23 @@ class Billing:
                 "INSERT OR IGNORE INTO orders (order_id, checkout_id, customer_id, product_id, product_kind, units) VALUES (?, ?, ?, ?, ?, ?)",
                 (order_id, checkout_id, customer_id, product_id, kind, units),
             )
+            first = conn.execute("SELECT fulfilled_at FROM orders WHERE order_id = ?", (order_id,)).fetchone()["fulfilled_at"] is None
+            if kind == WATCHLIST_PRODUCT and first:  # only once: a replayed return page must not undo a cancellation
+                sub_id = subscription.get("id") if isinstance(subscription, dict) else subscription
+                period_end = subscription.get("current_period_end_date") if isinstance(subscription, dict) else None
+                conn.execute(
+                    "INSERT INTO entitlements (customer_id, watchlist_until, subscription_id) VALUES (?, ?, ?) "
+                    "ON CONFLICT(customer_id) DO UPDATE SET watchlist_until = excluded.watchlist_until, subscription_id = excluded.subscription_id",
+                    (customer_id, period_end or "9999-12-31T00:00:00Z", sub_id),
+                )
         account_id = await self.ensure_account(customer_id) if kind not in WEB_PRODUCTS else None
         credits_txn = None
-        if kind in (RECEIPT_PRODUCT, "reports50"):
+        if kind in (RECEIPT_PRODUCT, REPORTS50_PRODUCT):
             txn = await self.creem.credits.credit(
-                account_id, amount=str(units * (50 if kind == "reports50" else self.s.receipts_per_pack)), reference=f"order:{order_id}",
+                account_id, amount=str(units * (50 if kind == REPORTS50_PRODUCT else self.s.receipts_per_pack)), reference=f"order:{order_id}",
                 idempotency_key=f"non-order-{order_id}",
             )
             credits_txn = txn.get("id")
-        elif kind == WATCHLIST_PRODUCT:
-            period_end = None
-            if isinstance(subscription, dict):
-                period_end = subscription.get("current_period_end_date")
-            self.db.run(
-                "INSERT INTO entitlements (customer_id, watchlist_until, subscription_id) VALUES (?, ?, ?) "
-                "ON CONFLICT(customer_id) DO UPDATE SET watchlist_until = excluded.watchlist_until, subscription_id = excluded.subscription_id",
-                (customer_id, period_end or "9999-12-31T00:00:00Z", subscription.get("id") if isinstance(subscription, dict) else subscription),
-            )
 
         raw_key = None
         with self.db.tx() as conn:
@@ -256,7 +262,7 @@ class Billing:
                 if web_uid:
                     from .contract import grant_web_purchase
 
-                    grant_web_purchase(conn, str(web_uid)[:80], kind, units, self.s.receipts_per_pack)
+                    grant_web_purchase(conn, str(web_uid)[:80], kind, units, self.s.receipts_per_pack, customer_id=customer_id)
         return {"order_id": order_id, "kind": kind, "customer_id": customer_id, "account_id": account_id}
 
     def reveal_key_once(self, checkout_id: str) -> str | None:
@@ -441,9 +447,12 @@ class Billing:
                 cust = obj.get("customer")
                 cust_id = cust.get("id") if isinstance(cust, dict) else cust
                 if cust_id:
+                    # A new subscription's event must not revive a lapsed record of another one: checkout.completed
+                    # records the new subscription, so a later cancel of it matches.
                     self.db.run("INSERT INTO entitlements (customer_id, watchlist_until, subscription_id) VALUES (?, ?, ?) "
-                                "ON CONFLICT(customer_id) DO UPDATE SET watchlist_until = excluded.watchlist_until",
-                                (cust_id, obj.get("current_period_end_date") or "9999-12-31T00:00:00Z", obj.get("id")))
+                                "ON CONFLICT(customer_id) DO UPDATE SET watchlist_until = excluded.watchlist_until "
+                                "WHERE entitlements.subscription_id IS excluded.subscription_id OR entitlements.watchlist_until > ?",
+                                (cust_id, obj.get("current_period_end_date") or "9999-12-31T00:00:00Z", obj.get("id"), now_iso()))
             elif etype in ("subscription.canceled", "subscription.expired"):
                 self.db.run("UPDATE entitlements SET watchlist_until = ? WHERE subscription_id = ?",
                             (obj.get("current_period_end_date") or now_iso(), obj.get("id")))

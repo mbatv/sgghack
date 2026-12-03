@@ -238,11 +238,12 @@ def test_web_contract(stack):
     assert {t["signal"] for t in co["company"]["tracked"]} == {"pricing"}
     ev = next(e for e in co["events"] if e["category"] == "price_up")
     assert ev["beforeQuote"] and ev["afterQuote"] and not ev["major"] and ev["label"] == "neutral"
-    assert c.get("/api/me", headers=h).get_json() == {"credits": 1, "watchlist": False, "liveCredits": 1}
+    assert c.get("/api/me", headers=h).get_json() == {"credits": 3, "receiptCredits": 1, "watchlist": False, "liveCredits": 1}
     r1 = c.post("/api/receipts", json={"eventId": ev["id"]}, headers=h).get_json()
     assert r1["category"] == "price_up" and r1["signature"] and r1["hashAfter"]
     assert c.post("/api/receipts", json={"eventId": ev["id"]}, headers=h).get_json()["id"] == r1["id"]  # no second charge
-    assert c.get("/api/me", headers=h).get_json()["credits"] == 0
+    me = c.get("/api/me", headers=h).get_json()
+    assert me["receiptCredits"] == 0 and me["credits"] == 3  # a receipt spends a receipt credit, never a deck check
     others = [e for e in co["events"] if e["id"] != ev["id"]]
     for e in others[:2]:
         c.post("/api/receipts", json={"eventId": e["id"]}, headers=h)
@@ -311,7 +312,7 @@ def test_upload_checks_archive_and_web_and_reuses_company(stack, monkeypatch):
     h = {"x-user-id": "scan-browser", "Origin": "https://elfred.example"}
     r.db.run("UPDATE companies SET domain = ? WHERE id = ?", ("acme.test", "acme"))
     assert c.post("/api/scans", data={"url": "Acme", "deck": (BytesIO(b"text"), "bad.pdf")}, headers=h).status_code == 400
-    assert c.get("/api/me", headers=h).get_json()["credits"] == 1
+    assert c.get("/api/me", headers=h).get_json()["credits"] == 3
 
     res = c.post("/api/scans", data={"url": "Acme", "deck": (BytesIO(b"%PDF-1.7\n"), "test.pdf")}, headers=h)
     assert res.status_code == 200
@@ -337,7 +338,7 @@ def test_upload_checks_archive_and_web_and_reuses_company(stack, monkeypatch):
     assert events[-1] == {"type": "done"} and events[-2]["type"] == "verdict"
     resumed = c.get(path + "/events", headers={**h, "Last-Event-ID": str(len(events) - 1)})
     assert resumed.get_data(as_text=True).count("data: ") == 1
-    assert c.get("/api/me", headers=h).get_json()["credits"] == 0
+    assert c.get("/api/me", headers=h).get_json()["credits"] == 2
 
     body = {"scanId": report["id"]}
     assert c.post("/api/watch", json=body, headers=h).status_code == 402
@@ -356,7 +357,7 @@ def test_failed_paid_scan_refunds_once(stack, monkeypatch):
     c, r = stack.client, stack.r
     h = {"x-user-id": "scan-refund"}
     c.get("/api/me", headers=h)
-    r.db.run("UPDATE web_users SET credits = 1 WHERE uid = ?", (h["x-user-id"],))
+    r.db.run("UPDATE web_users SET report_credits = 1 WHERE uid = ?", (h["x-user-id"],))
     data = {"url": "Acme", "deck": (BytesIO(b"%PDF-1.7\n"), "failed.pdf")}
     scan_id = c.post("/api/scans", data=data, headers=h).get_json()["scanId"]
     path = f"/api/scans/{scan_id}"
@@ -405,6 +406,196 @@ def test_live_purchases_and_read_only_pairing(stack, monkeypatch):
         assert c.get("/api/me", headers=h).get_json()[field] == before + increment
 
 
+# ---- CREEM checkout on the live site: split credits, plan lifetime, limits, refunds ------------------------------
+
+def _webhook(c, event_id, checkout_id):
+    body = json.dumps({"id": event_id, "eventType": "checkout.completed", "object": {"id": checkout_id}}).encode()
+    sig = hmac.new(SECRET.encode(), body, hashlib.sha256).hexdigest()
+    return c.post("/api/engine/webhooks/creem", data=body, headers={"creem-signature": sig})
+
+
+def _paid(f, checkout_id, product_id, uid, *, order=None, customer="cust_x", subscription=None, **meta):
+    f.creem.checkout_store[checkout_id] = {
+        "id": checkout_id, "status": "completed", "units": 1, "product": {"id": product_id}, "customer": {"id": customer},
+        "order": {"id": "ord_" + checkout_id, "status": "paid", "transaction": "tran_" + checkout_id, **(order or {})},
+        "subscription": subscription, "metadata": {"uid": uid, **meta}}
+
+
+def test_browser_id_is_required(stack):
+    c = stack.client
+    assert c.get("/api/me").status_code == 400
+    assert c.post("/api/checkout", json={"product": "single"}).status_code == 400
+    assert c.get("/api/me", headers={"x-user-id": "someone"}).status_code == 200
+
+
+def test_receipt_packs_and_reports_are_separate_credits(stack):
+    c, r, f = stack.client, stack.r, stack.f
+    h = {"x-user-id": "split-browser"}
+    r.db.set_setting("creem_product_receipts_v2", "prod_receipts_v2_9eur")  # the withdrawn €9 pack
+    products = r.run(r.billing.ensure_products())
+    assert products["receipts"] != "prod_receipts_v2_9eur"  # pack S is a new €5 product, never the €9 one
+    assert f.creem.product_store["non-product-receipts-v3"]["price"] == 500
+    assert f.creem.product_store["non-product-reports50-v2"]["price"] == 2000
+    assert f.creem.product_store["non-product-watchlist-v2"]["price"] == 900
+    assert c.post("/api/checkout", json={"product": "v2_reports50"}, headers=h).status_code == 200
+    start = c.get("/api/me", headers=h).get_json()
+    _paid(f, "ch_split_r", products["receipts"], h["x-user-id"], customer="cust_split")
+    assert _webhook(c, "evt_split_r", "ch_split_r").status_code == 200
+    me = c.get("/api/me", headers=h).get_json()
+    assert (me["receiptCredits"], me["credits"]) == (start["receiptCredits"] + 10, start["credits"])
+    _paid(f, "ch_split_l", products["reports50"], h["x-user-id"], customer="cust_split")
+    assert _webhook(c, "evt_split_l", "ch_split_l").status_code == 200
+    me = c.get("/api/me", headers=h).get_json()
+    assert (me["receiptCredits"], me["credits"], me["watchlist"]) == (start["receiptCredits"] + 60, start["credits"], False)
+    assert r.db.one("SELECT 1 FROM entitlements WHERE customer_id = 'cust_split'") is None  # pack L never touches a plan
+    _paid(f, "ch_split_s", products["single"], h["x-user-id"], customer="cust_split")
+    assert _webhook(c, "evt_split_s", "ch_split_s").status_code == 200
+    me = c.get("/api/me", headers=h).get_json()
+    assert (me["receiptCredits"], me["credits"]) == (start["receiptCredits"] + 60, start["credits"] + 1)
+    # Older receipt-pack checkouts (€5 v1, €9 v2) that complete after the switch are still fulfilled as 10 receipts.
+    r.db.set_setting("creem_product_receipts", "prod_receipts_v1")
+    for old in ("prod_receipts_v1", "prod_receipts_v2_9eur"):
+        _paid(f, "ch_split_" + old, old, h["x-user-id"], customer="cust_split")
+        assert _webhook(c, "evt_split_" + old, "ch_split_" + old).status_code == 200
+    me = c.get("/api/me", headers=h).get_json()
+    assert (me["receiptCredits"], me["credits"]) == (start["receiptCredits"] + 80, start["credits"] + 1)
+
+
+def test_existing_users_keep_receipt_credits_and_get_free_reports(tmp_path):
+    import sqlite3
+
+    from naughty_or_nice.db import Database
+
+    path = tmp_path / "old.db"
+    old = sqlite3.connect(path)
+    old.executescript("""CREATE TABLE web_users (uid TEXT PRIMARY KEY, credits INTEGER NOT NULL, watchlist INTEGER NOT NULL DEFAULT 0,
+                                                 live_credits INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL);
+                         CREATE TABLE web_watch (uid TEXT NOT NULL, company_id TEXT NOT NULL, added_at TEXT NOT NULL,
+                                                 PRIMARY KEY (uid, company_id));
+                         INSERT INTO web_users (uid, credits, watchlist, created_at) VALUES ('old', 13, 1, '2026-12-01T00:00:00Z');""")
+    old.commit()
+    old.close()
+    db = Database(path)
+    Database(path)  # a second open must not fail on the columns it already added
+    row = db.one("SELECT credits, report_credits, plan_customer_id, watchlist FROM web_users WHERE uid = 'old'")
+    assert (row["credits"], row["report_credits"], row["plan_customer_id"], row["watchlist"]) == (13, 3, None, 1)
+    assert "own" in {r[1] for r in db.all("PRAGMA table_info(web_watch)")}
+
+
+def test_web_watchlist_ends_with_the_subscription(stack):
+    c, r, f = stack.client, stack.r, stack.f
+    h = {"x-user-id": "plan-browser"}
+    products = r.run(r.billing.ensure_products())
+    _paid(f, "ch_plan", products["watchlist"], h["x-user-id"], customer="cust_plan",
+          subscription={"id": "sub_plan", "current_period_end_date": "2099-01-01T00:00:00Z"})
+    assert _webhook(c, "evt_plan", "ch_plan").status_code == 200
+    assert c.get("/api/me", headers=h).get_json()["watchlist"] is True
+    body = json.dumps({"id": "evt_plan_end", "eventType": "subscription.expired",
+                       "object": {"id": "sub_plan", "current_period_end_date": "2000-01-01T00:00:00Z"}}).encode()
+    sig = hmac.new(SECRET.encode(), body, hashlib.sha256).hexdigest()
+    assert c.post("/api/engine/webhooks/creem", data=body, headers={"creem-signature": sig}).status_code == 200
+    assert c.get("/api/me", headers=h).get_json()["watchlist"] is False
+    # Replaying the paid checkout (public return page, or fulfilment again) must not bring the plan back.
+    assert c.get("/non/checkout/return?checkout_id=ch_plan").status_code < 500
+    r.run(r.billing.fulfil_checkout("ch_plan"))
+    assert c.get("/api/me", headers=h).get_json()["watchlist"] is False
+    assert c.post("/api/watchlist", json={"url": "Acme"}, headers=h).status_code == 402
+
+
+def test_daily_company_cap_and_watchlist_limit(stack, monkeypatch):
+    import dataclasses
+
+    from naughty_or_nice import companies
+
+    c, r = stack.client, stack.r
+    h = {"x-user-id": "cap-browser"}
+    c.get("/api/me", headers=h)
+    r.db.run("UPDATE web_users SET watchlist = 1 WHERE uid = ?", (h["x-user-id"],))  # granted by hand: no subscription
+
+    async def no_discovery(*_, **__):
+        raise AssertionError("discovery must not run over the cap")
+
+    monkeypatch.setattr(companies, "discover", no_discovery)
+    monkeypatch.setattr(r, "s", dataclasses.replace(r.s, max_new_companies_per_day=0))
+    res = c.post("/api/watchlist", json={"url": "Brand New Co"}, headers=h)
+    assert res.status_code == 429 and res.get_json()["error"] == "daily_limit"
+    assert c.post("/api/watchlist", json={"url": "Acme"}, headers=h).status_code == 200  # a known company costs nothing
+
+    monkeypatch.setattr(r, "s", dataclasses.replace(r.s, watchlist_limit=1))
+    res = c.post("/api/watchlist", json={"url": "Acme"}, headers=h)
+    assert res.status_code == 409 and res.get_json()["error"] == "watchlist_full"
+
+
+def test_scan_without_any_evidence_is_refunded(stack, monkeypatch):
+    from io import BytesIO
+
+    from naughty_or_nice import elfred, scans
+
+    c, r, f = stack.client, stack.r, stack.f
+
+    async def nothing(*_, **__):
+        return SimpleNamespace(results=[])
+
+    monkeypatch.setattr(elfred, "make_client", lambda **_: DeckClaude())
+    monkeypatch.setattr(f.keenable, "search", nothing, raising=False)
+    monkeypatch.setattr(scans, "site_sources", lambda *_: [])
+    monkeypatch.setattr(scans, "history_diffs", lambda *_: ([], 0))
+    h = {"x-user-id": "thin-data"}
+    before = c.get("/api/me", headers=h).get_json()["credits"]
+    scan_id = c.post("/api/scans", data={"url": "Acme", "deck": (BytesIO(b"%PDF-1.7\n"), "d.pdf")}, headers=h).get_json()["scanId"]
+    report = wait_for(lambda: (j := c.get(f"/api/scans/{scan_id}").get_json())["status"] != "running" and j, timeout=10)
+    assert report["status"] == "failed"
+    last = json.loads(c.get(f"/api/scans/{scan_id}/events").get_data(as_text=True).split("data: ")[-1])
+    assert last["refunded"] is True and "no public source" in last["message"]
+    assert c.get("/api/me", headers=h).get_json()["credits"] == before
+
+
+def test_search_outage_is_not_reported_as_no_website(stack, monkeypatch):
+    from naughty_or_nice import companies
+
+    r, f = stack.r, stack.f
+
+    async def broken(*_, **__):
+        raise ConnectionError("keenable down")
+
+    async def empty(*_, **__):
+        return SimpleNamespace(results=[])
+
+    monkeypatch.setattr(f.keenable, "search", broken, raising=False)
+    with pytest.raises(RuntimeError, match="unavailable"):
+        r.run(companies.discover("Ghost Co", strict=True))
+    assert r.run(companies.discover("Ghost Co")).domain is None  # the admin page keeps its old behaviour
+    monkeypatch.setattr(f.keenable, "search", empty, raising=False)
+    assert r.run(companies.discover("Ghost Co", strict=True)).domain is None  # a real "nothing found"
+
+
+def test_watchlist_add_reports_a_search_outage_as_json(stack, monkeypatch):
+    from naughty_or_nice import companies
+
+    c, r = stack.client, stack.r
+
+    async def down(*_, **__):
+        raise RuntimeError("Website search is unavailable right now.")
+
+    monkeypatch.setattr(companies, "discover", down)
+    h = {"x-user-id": "outage-browser"}
+    c.get("/api/me", headers=h)
+    r.db.run("UPDATE web_users SET watchlist = 1 WHERE uid = ?", (h["x-user-id"],))
+    res = c.post("/api/watchlist", json={"url": "Ghost Two"}, headers=h)
+    assert res.status_code == 503 and res.get_json()["error"] == "unavailable"
+
+
+def test_new_subscription_event_does_not_revive_a_lapsed_record(stack):
+    c, r = stack.client, stack.r
+    r.db.run("INSERT INTO entitlements (customer_id, watchlist_until, subscription_id) VALUES ('cust_lapsed', '2000-01-01T00:00:00Z', 'sub_gone')")
+    body = json.dumps({"id": "evt_lapsed_active", "eventType": "subscription.active", "object": {
+        "id": "sub_new", "customer": {"id": "cust_lapsed"}, "current_period_end_date": "2099-01-01T00:00:00Z"}}).encode()
+    sig = hmac.new(SECRET.encode(), body, hashlib.sha256).hexdigest()
+    assert c.post("/api/engine/webhooks/creem", data=body, headers={"creem-signature": sig}).status_code == 200
+    row = r.db.one("SELECT watchlist_until, subscription_id FROM entitlements WHERE customer_id = 'cust_lapsed'")
+    assert (row["watchlist_until"], row["subscription_id"]) == ("2000-01-01T00:00:00Z", "sub_gone")
+
+
 @pytest.mark.parametrize("archive_unavailable", [False, True])
 def test_unseen_website_is_a_one_off_report_without_a_watchlist(stack, monkeypatch, archive_unavailable):
     suffix = "down" if archive_unavailable else "empty"
@@ -430,7 +621,7 @@ def test_unseen_website_is_a_one_off_report_without_a_watchlist(stack, monkeypat
     monkeypatch.setattr(stack.f.tm, "versions", versions)
     c = stack.client
     before = c.get("/api/me", headers=browser).get_json()
-    assert before["credits"] == 1 and not before["watchlist"]
+    assert before["credits"] == 3 and not before["watchlist"]
     response = c.post("/api/scans", data={"url": target}, headers=browser)
     assert response.status_code == 200
     scan_id = response.get_json()["scanId"]
@@ -449,7 +640,7 @@ def test_unseen_website_is_a_one_off_report_without_a_watchlist(stack, monkeypat
     assert history["status"] == ("failed" if archive_unavailable else "empty")
     assert history["dates"] == []
     after = c.get("/api/me", headers=browser).get_json()
-    assert after["credits"] == 0 and not after["watchlist"]
+    assert after["credits"] == 2 and not after["watchlist"]
     assert stack.r.db.one("SELECT 1 FROM web_watch WHERE uid = ?", (browser["x-user-id"],)) is None
     # The report carries the watchlist's verdict for the company, but a one-off check starts no paid monitoring.
     company_id = report["companyId"]

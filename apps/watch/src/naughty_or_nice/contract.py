@@ -12,7 +12,7 @@ import secrets
 import time
 from datetime import UTC, datetime
 
-from flask import Blueprint, Response, jsonify, request, stream_with_context
+from flask import Blueprint, Response, abort, jsonify, make_response, request, stream_with_context
 from loguru import logger
 
 from .billing import BillingError, WEB_PRODUCTS
@@ -28,7 +28,8 @@ try:
 except Exception:  # pragma: no cover
     pass
 
-FREE_DEMO_CREDITS = 1  # every new browser gets 3 receipt credits to try the flow, like the deck product's free reports
+FREE_DEMO_CREDITS = 1  # every new browser gets 1 receipt (Change Report) credit to try the flow
+FREE_REPORT_CREDITS = 3  # and 3 deck checks, kept apart so receipt packs never buy deck checks
 
 SIGNAL = {"pricing": "pricing", "homepage": "positioning", "customers": "customers", "linkedin": "team", "news": "promises",
           "promises": "promises"}
@@ -71,15 +72,32 @@ def preflight():
 
 def uid() -> str:
     u = (request.headers.get("x-user-id") or request.args.get("uid") or "").strip()[:80]
-    if not u:
-        u = "anon"
+    if not u:  # no shared fallback account: it would pool everyone's credits and plan
+        abort(make_response(jsonify({"error": "no_user", "message": "Send the browser id as x-user-id."}), 400))
     with rt().db.tx() as conn:
-        new = conn.execute("INSERT OR IGNORE INTO web_users (uid, credits, created_at) VALUES (?, ?, ?)",
-                           (u, FREE_DEMO_CREDITS, now_iso())).rowcount
+        new = conn.execute("INSERT OR IGNORE INTO web_users (uid, credits, report_credits, created_at) VALUES (?, ?, ?, ?)",
+                           (u, FREE_DEMO_CREDITS, FREE_REPORT_CREDITS, now_iso())).rowcount
         if new:  # like the mock's DEFAULT_WATCHED: a new browser starts with the companies already on the list
             for r in conn.execute("SELECT id FROM companies WHERE id != ? AND id NOT IN (SELECT company_id FROM scans WHERE company_id IS NOT NULL) ORDER BY name", (DEMO_ID,)).fetchall():
                 conn.execute("INSERT OR IGNORE INTO web_watch (uid, company_id, added_at) VALUES (?, ?, ?)", (u, r["id"], now_iso()))
     return u
+
+
+def has_plan(u: str) -> bool:
+    """The watchlist is on while the subscription that bought it runs. Rows without a customer were granted by hand."""
+    return rt().db.one(
+        "SELECT 1 FROM web_users w LEFT JOIN entitlements e ON e.customer_id = w.plan_customer_id "
+        "WHERE w.uid = ? AND w.watchlist = 1 AND (w.plan_customer_id IS NULL OR e.watchlist_until > ?)",
+        (u, now_iso())) is not None
+
+
+def watchlist_full(u: str) -> bool:
+    n = rt().db.one("SELECT COUNT(*) n FROM web_watch WHERE uid = ? AND own = 1", (u,))["n"]
+    return n >= rt().s.watchlist_limit
+
+
+def _full_reply():
+    return jsonify({"error": "watchlist_full", "message": f"Your watchlist already has {rt().s.watchlist_limit} companies."}), 409
 
 
 def _view(company_id: str) -> dict:
@@ -329,8 +347,9 @@ def changes_stream():
 @contract_bp.get("/api/me")
 def me():
     u = uid()
-    row = rt().db.one("SELECT credits, watchlist, live_credits FROM web_users WHERE uid = ?", (u,))
-    return jsonify({"credits": row["credits"], "watchlist": bool(row["watchlist"]), "liveCredits": row["live_credits"]})
+    row = rt().db.one("SELECT credits, report_credits, live_credits FROM web_users WHERE uid = ?", (u,))
+    return jsonify({"credits": row["report_credits"], "receiptCredits": row["credits"], "watchlist": has_plan(u),
+                    "liveCredits": row["live_credits"]})
 
 
 @contract_bp.post("/api/receipts")
@@ -386,26 +405,37 @@ def get_receipt(receipt_id):
 def add_to_watchlist():
     """Watch a company by URL or name: the engine finds its pages, backfills its history and checks its promises."""
     u = uid()
-    if not rt().db.one("SELECT watchlist FROM web_users WHERE uid = ?", (u,))["watchlist"]:
+    if not has_plan(u):
         return jsonify({"error": "no_plan"}), 402
     body = request.get_json(silent=True) or {}
     raw = str(body.get("url") or body.get("name") or "").strip()
     if not raw:
         return jsonify({"error": "invalid", "message": "give a company URL or name"}), 400
-    from .companies import ensure_company
+    if watchlist_full(u):
+        return _full_reply()
+    from .companies import DailyLimit, ensure_company
 
     try:
         cid = ensure_company(raw)  # the same path as the deck check on the home page
     except ValueError as e:
         return jsonify({"error": "not_found", "message": str(e)}), 404
+    except DailyLimit as e:
+        return jsonify({"error": "daily_limit", "message": str(e)}), 429
+    except (RuntimeError, TimeoutError):  # search outage or slow discovery: say so, as JSON
+        return jsonify({"error": "unavailable", "message": "Finding that company failed for now. Try again in a minute."}), 503
     return track_company(u, cid, body.get("settings"))
+
+
+def add_own(conn, user: str, company_id: str) -> None:
+    conn.execute("INSERT INTO web_watch (uid, company_id, added_at, own) VALUES (?, ?, ?, 1) "
+                 "ON CONFLICT(uid, company_id) DO UPDATE SET own = 1", (user, company_id, now_iso()))
 
 
 def track_company(user: str, company_id: str, settings=None):
     from .companies import start_monitoring
 
-    rt().db.run("INSERT OR IGNORE INTO web_watch (uid, company_id, added_at) VALUES (?, ?, ?)",
-                (user, company_id, now_iso()))
+    with rt().db.tx() as conn:
+        add_own(conn, user, company_id)
     try:
         rt().submit(start_monitoring(company_id))  # a company first read by a website check starts watching now
     except Exception:
@@ -434,17 +464,21 @@ def checkout():
     return jsonify({"checkoutUrl": url})
 
 
-def grant_web_purchase(conn, uid_: str, kind: str, units: int, receipts_per_pack: int) -> None:
+def grant_web_purchase(conn, uid_: str, kind: str, units: int, receipts_per_pack: int,
+                       customer_id: str | None = None) -> None:
     """Credit the browser in the same transaction that marks its order fulfilled."""
-    conn.execute("INSERT OR IGNORE INTO web_users (uid, credits, created_at) VALUES (?, ?, ?)",
-                 (uid_, FREE_DEMO_CREDITS, now_iso()))
+    conn.execute("INSERT OR IGNORE INTO web_users (uid, credits, report_credits, created_at) VALUES (?, ?, ?, ?)",
+                 (uid_, FREE_DEMO_CREDITS, FREE_REPORT_CREDITS, now_iso()))
     if kind == "watchlist":
-        conn.execute("UPDATE web_users SET watchlist = 1 WHERE uid = ?", (uid_,))
+        conn.execute("UPDATE web_users SET watchlist = 1, plan_customer_id = ? WHERE uid = ?", (customer_id, uid_))
     elif kind == "live":
         conn.execute("UPDATE web_users SET live_credits = live_credits + ? WHERE uid = ?", (units, uid_))
+    elif kind in ("receipts", "reports50"):  # Change Report packs S and L buy receipt credits only
+        per_pack = 50 if kind == "reports50" else receipts_per_pack
+        conn.execute("UPDATE web_users SET credits = credits + ? WHERE uid = ?", (units * per_pack, uid_))
     else:
-        credits = 50 if kind == "reports50" else receipts_per_pack if kind == "receipts" else WEB_PRODUCTS[kind][2]
-        conn.execute("UPDATE web_users SET credits = credits + ? WHERE uid = ?", (units * credits, uid_))
+        conn.execute("UPDATE web_users SET report_credits = report_credits + ? WHERE uid = ?",
+                     (units * WEB_PRODUCTS[kind][2], uid_))
 
 
 # ---- demo shop: a pricing page the engine serves itself, editable on stage -----------------------------

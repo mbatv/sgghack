@@ -132,9 +132,10 @@ export function WatchPage() {
       setRecentAdd({ id: r.company.id, startedAt })
       setUrl('')
       refresh()
-    } catch {
+    } catch (e) {
       setRecentAdd(null)
-      setError('Couldn’t add that company. Check the address and try again.')
+      // the engine explains a full watchlist, today's limit or a company it can't find
+      setError(e instanceof Error && e.constructor === Error ? e.message : 'Couldn’t add that company. Check the address and try again.')
     } finally {
       setBusy(false)
     }
