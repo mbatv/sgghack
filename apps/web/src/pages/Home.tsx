@@ -12,6 +12,8 @@ import { FooterForest } from '../theme/ChristmasDecor'
 import { Dropzone } from '../components/Dropzone'
 import { HistoryScrub } from '../components/HistoryScrub'
 import { AgentConsole } from '../components/AgentConsole'
+import { CheckProgress } from '../components/CheckProgress'
+import { scanSteps, WEBSITE_STEPS } from '../api/checkSteps'
 import { PlanTiles } from '../components/PlanTiles'
 import './Home.css'
 
@@ -53,7 +55,8 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
   const { refresh } = useCredits()
   const [file, setFile] = useState<File | null>(null)
   const [url, setUrl] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [pending, setPending] = useState<{ website: boolean; startedAt: number } | null>(null)
+  const busy = pending !== null
   const [error, setError] = useState<string | null>(null)
 
   const site = watchIsLive ? url.trim() : normaliseUrl(url)
@@ -62,13 +65,15 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (!site) return
-    setBusy(true)
+    if (!site || busy) return
+    const startedAt = Date.now()
+    const website = !file && watchIsLive
+    setPending({ website, startedAt })
     setError(null)
     try {
       // Website only, with the real engine connected: hand the site to the engine. It finds the site and LinkedIn,
       // reads the Time Machine history, extracts pricing, customers, team and promises and judges them.
-      if (!file && watchIsLive) {
+      if (website) {
         const added = await watchApi.addCompany(site)
         if ('error' in added) {
           try {
@@ -80,7 +85,7 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
           location.assign(checkoutUrl)
           return
         }
-        navigate(`/watch/${added.company.id}`)
+        navigate(`/watch/${added.company.id}`, { state: { startedAt } })
         return
       }
       const res = await api.startScan(file, site)
@@ -89,11 +94,11 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
         return
       }
       refresh()
-      navigate(`/scan/${res.scanId}`)
+      navigate(`/scan/${res.scanId}`, { state: { startedAt } })
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Couldn’t start the check. Try again in a moment.')
     } finally {
-      setBusy(false)
+      setPending(null)
     }
   }
 
@@ -151,7 +156,14 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
             </motion.form>
           </div>
           <motion.div className="hero-right" variants={rise} initial="hidden" animate="show" custom={2}>
-            <AgentConsole />
+            {pending ? (
+              <CheckProgress
+                steps={pending.website ? WEBSITE_STEPS : scanSteps}
+                active={pending.website ? 'discover' : ''}
+                startedAt={pending.startedAt}
+                detail={pending.website ? undefined : file ? 'Uploading the PDF' : undefined}
+              />
+            ) : <AgentConsole />}
           </motion.div>
         </div>
         <motion.dl className="hero-sources" variants={rise} initial="hidden" animate="show" custom={3}>

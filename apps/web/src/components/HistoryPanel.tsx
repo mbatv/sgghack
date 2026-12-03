@@ -4,7 +4,6 @@ import type { HistoryDiff, ScanStage } from '@sgg/shared'
 import { safeHref } from '../safeHref'
 
 const EASE = [0.23, 1, 0.32, 1] as const
-const ORDER: ScanStage[] = ['extract', 'verify', 'history', 'comparables', 'verdict']
 
 const PAGE_NAME: Record<HistoryDiff['page'], string> = {
   home: 'Homepage',
@@ -18,8 +17,8 @@ function monthYear(iso: string): string {
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })
 }
 
-export function HistoryPanel({ history, stage }: { history: HistoryDiff[]; stage: ScanStage | null }) {
-  const reached = stage !== null && ORDER.indexOf(stage) >= ORDER.indexOf('history')
+export function HistoryPanel({ history, stage, done }: { history: HistoryDiff[]; stage: ScanStage | null; done: boolean }) {
+  const reading = stage === 'archive' || stage === 'history'
 
   return (
     <section className="history" aria-labelledby="history-title">
@@ -29,14 +28,14 @@ export function HistoryPanel({ history, stage }: { history: HistoryDiff[]; stage
 
       {history.length === 0 && (
         <p className="history-empty">
-          {reached ? 'Rewinding the company’s website…' : 'Runs after the claims are checked.'}
+          {done ? 'No historical changes to show.' : reading ? 'Reading archived pages…' : 'Website history will appear here.'}
         </p>
       )}
 
       <ul className="history-list">
-        {history.map((d) => (
+        {history.map((d, i) => (
           <motion.li
-            key={d.page}
+            key={`${d.page}-${i}`}
             className={`diff diff-${d.severity}`}
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}

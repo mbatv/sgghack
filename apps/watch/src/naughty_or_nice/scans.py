@@ -233,10 +233,13 @@ def history_diffs(company_id: str) -> tuple[list[dict], int]:
 
 
 async def run_scan(scan_id: str, pdf: bytes, raw: str) -> None:
+    started = time.monotonic()
     try:
+        emit(scan_id, {"type": "start", "startedAt": now_iso()})
         async with asyncio.timeout(SCAN_TIMEOUT):
             result = await check_deck(scan_id, pdf, raw)
         finish_scan(scan_id, {"type": "verdict", "verdict": result})
+        logger.info("Deck check finished: scan_id={} duration_seconds={:.3f}", scan_id, time.monotonic() - started)
     except Exception:
         logger.exception(f"scan {scan_id} failed")
         finish_scan(scan_id, {}, error="The check could not be completed. Try again in a moment.")
@@ -260,6 +263,7 @@ async def check_deck(scan_id: str, pdf: bytes, raw: str) -> dict:
     if resp.stop_reason in ("refusal", "max_tokens") or resp.parsed_output is None:
         raise RuntimeError("could not read the deck")
     deck = resp.parsed_output
+    emit(scan_id, {"type": "stage", "stage": "discover"})
     company_id = await asyncio.to_thread(ensure_company, raw, deck.company)
     view = _view(company_id)
     company = view["company"]["name"]
@@ -274,9 +278,13 @@ async def check_deck(scan_id: str, pdf: bytes, raw: str) -> dict:
     for c in claims:
         emit(scan_id, {"type": "claim", "claim": {k: v for k, v in c.items() if k != "query"}})
 
-    emit(scan_id, {"type": "stage", "stage": "verify"})
+    emit(scan_id, {"type": "stage", "stage": "archive"})
     await wait_for_onboarding(company_id)
     sources = site_sources(company_id)
+    diffs, flags = history_diffs(company_id)
+    for d in diffs:
+        emit(scan_id, {"type": "history", "diff": d})
+    emit(scan_id, {"type": "stage", "stage": "verify"})
     sem = asyncio.Semaphore(VERIFY_CONCURRENCY)
 
     async def one(c):
@@ -289,10 +297,6 @@ async def check_deck(scan_id: str, pdf: bytes, raw: str) -> dict:
         tasks = [group.create_task(one(c)) for c in claims]
     checked = [task.result() for task in tasks]
 
-    emit(scan_id, {"type": "stage", "stage": "history"})
-    diffs, flags = history_diffs(company_id)
-    for d in diffs:
-        emit(scan_id, {"type": "history", "diff": d})
     emit(scan_id, {"type": "stage", "stage": "verdict"})
     return verdict(checked, flags)
 

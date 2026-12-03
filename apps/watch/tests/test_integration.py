@@ -330,7 +330,10 @@ def test_upload_checks_archive_and_web_and_reuses_company(stack, monkeypatch):
     sse = c.get(path + "/events", headers=h)
     assert sse.headers["Access-Control-Allow-Origin"] == h["Origin"]
     events = [json.loads(line[6:]) for line in sse.get_data(as_text=True).splitlines() if line.startswith("data: ")]
-    assert events[0] == {"type": "stage", "stage": "extract"}
+    assert events[0]["type"] == "start" and events[0]["startedAt"]
+    assert [event["stage"] for event in events if event["type"] == "stage"] == [
+        "extract", "discover", "archive", "verify", "verdict",
+    ]
     assert events[-1] == {"type": "done"} and events[-2]["type"] == "verdict"
     resumed = c.get(path + "/events", headers={**h, "Last-Event-ID": str(len(events) - 1)})
     assert resumed.get_data(as_text=True).count("data: ") == 1

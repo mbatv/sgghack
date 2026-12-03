@@ -65,7 +65,7 @@ export type CompanyStatus =
   | { kind: 'changed'; on: string; category: EventCategory }
   | { kind: 'naughty'; on: string; category: EventCategory }
   | { kind: 'unclear'; on: string } // shown as "Check it Twice"
-  | { kind: 'backfilling'; progress: number } // 0..1 while the coverage meter fills
+  | { kind: 'backfilling'; progress: number; stage?: 'archive' | 'analyse' | 'promises' } // 0..1 while the coverage meter fills
 
 export interface Coverage {
   requested: number // months requested, e.g. Jan 2025 to now

@@ -149,8 +149,10 @@ def to_company(view: dict) -> dict:
     page_url = {p["id"]: p["url"] for p in pages}
     events = [to_event(e, c, page_url.get(e["page_id"], "")) for e in view["events"]]
     pending = [p for p in pages if not p["backfilled_at"]]
-    if pending and pages:
-        status = {"kind": "backfilling", "progress": round(1 - len(pending) / len(pages), 2)}
+    stage = rt().onboarding_stage.get(c["id"])
+    if stage:
+        progress = round(1 - len(pending) / len(pages), 2) if pages else 0
+        status = {"kind": "backfilling", "progress": progress, "stage": stage}
     elif v["status"] == "naughty":
         last = next((ev for e, ev in zip(view["events"], events, strict=True)
                      if ev["major"] and not ev["provisional"] and e["occurred_at"] == v["last_naughty_at"]), None)

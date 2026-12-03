@@ -59,11 +59,12 @@ export interface Scan {
   verdict?: Verdict
 }
 
-export type ScanStage = 'extract' | 'verify' | 'history' | 'comparables' | 'verdict'
+export type ScanStage = 'extract' | 'discover' | 'archive' | 'verify' | 'history' | 'comparables' | 'verdict'
 
 // Streamed over SSE from GET /api/scans/:id/events, one JSON object per `data:` line.
 // A claim is sent first with status 'pending', then again (same id) once checked.
 export type ScanEvent =
+  | { type: 'start'; startedAt: string }
   | { type: 'meta'; company: string; url: string }
   | { type: 'stage'; stage: ScanStage }
   | { type: 'claim'; claim: Claim }
