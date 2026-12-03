@@ -1,6 +1,6 @@
 import type { ChangeEvent, Company, PricingPlan, Receipt, SignalId, WatchEvent, WatchList, WatchProduct, WatchSettings } from '@sgg/shared'
 import { DEFAULT_SETTINGS } from '@sgg/shared'
-import { isMock, userId } from '../api/client'
+import { engineBase, isMock, userId } from '../api/client'
 import { COMPANIES, DEFAULT_WATCHED, EVENTS, LISTS } from './data'
 
 export interface WatchApi {
@@ -228,22 +228,22 @@ const mockApi: WatchApi = {
 
 // ---------- real (Henry's backend: apps/watch) ----------
 
-// Where the watch engine lives. Unset: same origin (/api, proxied in dev). On Vercel set VITE_WATCH_API to the
-// engine's public https URL; the engine answers cross-origin.
-const WATCH_BASE = ((import.meta.env.VITE_WATCH_API as string | undefined) ?? '').replace(/\/$/, '')
-
 async function get<T>(path: string): Promise<T> {
-  const res = await fetch(WATCH_BASE + path, { headers: { 'x-user-id': userId() } })
+  const res = await fetch(engineBase + path, { headers: { 'x-user-id': userId() } })
   if (!res.ok) throw new Error(`${res.status}`)
   return res.json() as Promise<T>
 }
 async function post<T>(path: string, body: unknown): Promise<{ status: number; data: T }> {
-  const res = await fetch(WATCH_BASE + path, {
+  const res = await fetch(engineBase + path, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-user-id': userId() },
     body: JSON.stringify(body),
   })
   const data = res.status === 204 || res.status === 202 ? (null as T) : ((await res.json()) as T)
+  if (!res.ok && res.status !== 402 && !(res.status === 404 && path === '/api/receipts')) {
+    const error = data as { message?: string }
+    throw new Error(error.message ?? `Request failed (${res.status}).`)
+  }
   return { status: res.status, data }
 }
 
@@ -263,7 +263,7 @@ const realApi: WatchApi = {
     let retry = 0
     let closed = false
     const open = () => {
-      es = new EventSource(`${WATCH_BASE}/api/changes/events?uid=${encodeURIComponent(userId())}`)
+      es = new EventSource(`${engineBase}/api/changes/events?uid=${encodeURIComponent(userId())}`)
       es.onmessage = (m) => {
         try {
           onEvent(JSON.parse(m.data) as WatchEvent)
@@ -305,7 +305,7 @@ const realApi: WatchApi = {
     return companies.some((c) => c.id === companyId)
   },
   async updateSettings(companyId, settings) {
-    const res = await fetch(`${WATCH_BASE}/api/companies/${encodeURIComponent(companyId)}/settings`, {
+    const res = await fetch(`${engineBase}/api/companies/${encodeURIComponent(companyId)}/settings`, {
       method: 'PUT',
       headers: { 'content-type': 'application/json', 'x-user-id': userId() },
       body: JSON.stringify(settings),
@@ -326,8 +326,6 @@ const realApi: WatchApi = {
   },
 }
 
-// With VITE_WATCH_API set, the watch pages always use the real engine, even when the deck product runs on demo data.
-export const watchApi: WatchApi = isMock && !WATCH_BASE ? mockApi : realApi
+export const watchApi: WatchApi = isMock ? mockApi : realApi
 
-// True when the watch pages talk to Henry's engine (real data), false on the in-browser demo.
-export const watchIsLive = !(isMock && !WATCH_BASE)
+export const watchIsLive = Boolean(engineBase) && !isMock

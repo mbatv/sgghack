@@ -13,6 +13,50 @@ from typing import Any, Iterator
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 
+CREATE TABLE IF NOT EXISTS web_users (
+    uid TEXT PRIMARY KEY,
+    credits INTEGER NOT NULL,
+    watchlist INTEGER NOT NULL DEFAULT 0,
+    live_credits INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS web_watch (
+    uid TEXT NOT NULL,
+    company_id TEXT NOT NULL,
+    added_at TEXT NOT NULL,
+    PRIMARY KEY (uid, company_id)
+);
+CREATE TABLE IF NOT EXISTS web_receipts (
+    id TEXT PRIMARY KEY,
+    uid TEXT NOT NULL,
+    event_id TEXT NOT NULL,
+    body_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE (uid, event_id)
+);
+CREATE TABLE IF NOT EXISTS scans (
+    id TEXT PRIMARY KEY,
+    uid TEXT NOT NULL,
+    url TEXT NOT NULL,
+    company_id TEXT,
+    status TEXT NOT NULL DEFAULT 'running',
+    events TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS scans_status ON scans (status, created_at);
+CREATE TABLE IF NOT EXISTS live_rooms (
+    room TEXT PRIMARY KEY,
+    uid TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS live_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    room TEXT NOT NULL,
+    body TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS live_room ON live_events (room, id);
+
 CREATE TABLE IF NOT EXISTS companies (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -239,6 +283,15 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE companies ADD COLUMN domain TEXT")
     if cols and "discovery_json" not in cols:
         conn.execute("ALTER TABLE companies ADD COLUMN discovery_json TEXT")
+
+    user_cols = {r[1] for r in conn.execute("PRAGMA table_info(web_users)")}
+    if user_cols and "live_credits" not in user_cols:
+        conn.execute("ALTER TABLE web_users ADD COLUMN live_credits INTEGER NOT NULL DEFAULT 1")
+    scan_cols = {r[1] for r in conn.execute("PRAGMA table_info(scans)")}
+    if scan_cols and "status" not in scan_cols:
+        conn.execute("ALTER TABLE scans ADD COLUMN status TEXT NOT NULL DEFAULT 'running'")
+        conn.execute("""UPDATE scans SET status = CASE json_extract(events, '$[#-1].type')
+                     WHEN 'done' THEN 'done' WHEN 'error' THEN 'failed' ELSE 'running' END""")
 
 
 def _migrate_event_labels(conn: sqlite3.Connection) -> None:

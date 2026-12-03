@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { motion } from 'motion/react'
 import { ArrowRight, Mic, MicOff, Send } from 'lucide-react'
 import QRCode from 'qrcode'
-import { api } from '../api/client'
+import { api, engineBase, isMock } from '../api/client'
 import { useLive } from '../api/useLive'
 import { useSpeech } from '../api/useSpeech'
 import { useCopy } from '../copy'
@@ -128,7 +128,10 @@ export function Live({ onNeedCredits }: { onNeedCredits: () => void }) {
     if (await ensureRoom()) speech.start()
   }
 
-  const glassesUrl = `${GLASSES_URL}/?room=${encodeURIComponent(room ?? 'demo')}&skin=${skin}`
+  const glassesParams = new URLSearchParams({ room: room ?? 'demo', skin })
+  if (isMock) glassesParams.set('mock', '1')
+  if (engineBase && !isMock) glassesParams.set('api', engineBase)
+  const glassesUrl = `${GLASSES_URL}/?${glassesParams}`
 
   useEffect(() => {
     QRCode.toDataURL(glassesUrl, { margin: 1, width: 320, color: { dark: '#000000', light: '#ffffff' } })

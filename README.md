@@ -8,7 +8,7 @@ Built in one day at the **Arctic Express Hackathon 2026** (main track: CREEM × 
 
 > In Christmas mode it's Santa's list: claims are *Nice*, *Naughty* or *Check twice*. In plain mode it speaks VC.
 
-**Live demo:** https://elfred-omega.vercel.app (runs on demo data)
+**Elfred:** https://elfred-omega.vercel.app
 
 ---
 
@@ -16,8 +16,8 @@ Built in one day at the **Arctic Express Hackathon 2026** (main track: CREEM × 
 
 | | |
 |---|---|
-| **1. Check a deck (one-off)** | Upload a PDF and the company URL. Claude extracts the claims (traction, customers, team, funding, product, market), Keenable searches and fetches evidence for each, and Keenable Time Machine compares the company's own pages with 6 and 12 months ago. The result is a live report with a verdict, a score out of 100 and a source for every finding. |
-| **2. Keep watching (subscription)** | Watch a company and Elfred keeps checking its pricing, positioning and customer pages. Timeline changes include dates and before/after quotes. A Naughty finding requires dated evidence of a material breach or disclosure issue. |
+| **1. Check a deck (one-off)** | Upload a PDF and enter the company name or website. Claude extracts up to 15 checkable claims across traction, customers, team, funding, product and market. Keenable searches and fetches evidence for each claim, and the engine also checks dated captures of the company's own site from Keenable Time Machine. The result is a live report with a verdict, a score out of 100 and a source for every finding. |
+| **2. Keep watching (subscription)** | Watch a company and Elfred keeps checking its pricing, positioning and customer pages. A change shows up dated, with quoted before/after text, and re-flags any deck claim it contradicts (*"deck says 40 customers, the site went from 40 logos to 12 in March"*). |
 | **Watch settings** | Per company: **how often** to snapshot (daily, weekly, monthly), **how far back** to read the Time Machine (3, 6, 12 or 24 months), and **how much to report** (major changes only, all changes, or every snapshot). |
 | **3. Receipts** | One credit buys a signed receipt for a change: page, capture times, content hashes, source and signature. |
 | **4. Live mode (bonus)** | A laptop listens to the pitch meeting, and verdicts appear on **Meta Ray-Ban Display** glasses while the founder is still talking. |
@@ -98,4 +98,11 @@ uv run non serve          # http://localhost:5055/non/
 uv run non seed seed/sponsors.json
 uv run pytest
 ```
+Set the web app build variable `VITE_WATCH_API` to the engine's public HTTPS origin. That origin serves
+deck scans, watchlist, receipts, checkout and live mode. The glasses link includes the same origin.
+Set `PUBLIC_BASE_URL` to the tunnel URL in the engine's environment and `WEB_BASE_URL` to the web app's
+production origin if it differs from the default. After updating an existing engine checkout, restart
+the engine with its existing datastore and leave the tunnel running. Real reports are shareable by URL.
+Use `?mock=1` for fixtures and `?mock=0` to return to the engine.
+
 See `apps/watch/README.md`.

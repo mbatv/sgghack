@@ -22,16 +22,12 @@ const rise = {
 
 const REPORT = [
   {
-    title: 'Every claim, checked',
-    text: 'Each claim from the deck marked verified, contradicted or unverified, with the quote and link behind it.',
+    title: 'Claims and evidence',
+    text: 'Each extracted claim marked verified, contradicted or unverified, with the quote and link behind it.',
   },
   {
     title: 'What the website used to say',
     text: 'The customers, team, pricing and home pages compared with 6 and 12 months ago: vanished logos, a shrinking team, quiet pivots, price changes.',
-  },
-  {
-    title: 'Comparables',
-    text: 'The closest competitors in one sourced table, with their funding and pricing.',
   },
   {
     title: 'A score and what to ask',
@@ -60,7 +56,7 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const site = normaliseUrl(url)
+  const site = watchIsLive ? url.trim() : normaliseUrl(url)
   // The website is enough: without a deck Elfred checks the site's own claims and history.
   const ready = !!site && !busy
 
@@ -94,8 +90,8 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
       }
       refresh()
       navigate(`/scan/${res.scanId}`)
-    } catch {
-      setError('Couldn’t start the scan. Try again in a moment.')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Couldn’t start the check. Try again in a moment.')
     } finally {
       setBusy(false)
     }
@@ -113,8 +109,7 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
               </motion.h1>
               <motion.div className="hero-sub" variants={rise} initial="hidden" animate="show" custom={1}>
                 <p>
-                  Elfred reads a pitch deck and checks every claim against the web, the company’s own site history and
-                  its competitors. Each finding links to its source.
+                  Elfred checks claims from a pitch deck against the web and the company’s own site history. You can open the sources from the report.
                 </p>
                 {copy.aside && <p className="hero-aside">{copy.aside}</p>}
               </motion.div>
@@ -123,20 +118,19 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
               <Dropzone file={file} onFile={setFile} />
               <div className="url-field">
                 <label className="visually-hidden" htmlFor="company-url">
-                  Company website
+                  Company name or website
                 </label>
                 <input
                   id="company-url"
                   type="text"
-                  inputMode="url"
-                  autoComplete="url"
-                  placeholder="company.com"
+                  autoComplete="off"
+                  placeholder={watchIsLive ? "Company name or website" : "company.com"}
                   value={url}
                   onChange={(e) => setUrl(e.target.value)}
                   aria-describedby="url-hint"
                 />
                 <p id="url-hint" className={`field-hint${url && !site ? ' is-error' : ''}`}>
-                  {url && !site ? 'That doesn’t look like a website.' : 'Their website, for the history check'}
+                  {url && !site ? 'Enter a company website.' : watchIsLive ? 'Attach a PDF to check the deck.' : 'Their website, for the history check'}
                 </p>
               </div>
               <div className="submit-col">
@@ -171,7 +165,7 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
           </div>
           <div>
             <dt>Typical run</dt>
-            <dd>15–40 claims, about 2 minutes, every finding linked</dd>
+            <dd>Up to 15 checkable claims per deck</dd>
           </div>
         </motion.dl>
       </section>
@@ -212,7 +206,7 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
         {skin === 'xmas' && <FooterForest />}
         <p className="footer-brand display">{copy.brand}</p>
         <p className="footer-meta">
-          Search, page history and comparables by Keenable. Payments by CREEM. Built at Arctic Express, December 2026.
+          Search and page history by Keenable. Payments by CREEM. Built at Arctic Express, December 2026.
         </p>
       </footer>
     </main>

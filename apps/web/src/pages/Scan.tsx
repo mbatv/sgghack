@@ -1,8 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Check, Eye, Link2 } from 'lucide-react'
 import type { ClaimStatus } from '@sgg/shared'
 import { useScan } from '../api/useScan'
+import { useCredits } from '../credits'
+import { refreshWatchMe } from '../watch/useWatchMe'
 import { useCopy } from '../copy'
 import { StageLine } from '../components/StageLine'
 import { ClaimRow } from '../components/ClaimRow'
@@ -19,6 +21,15 @@ export function Scan() {
   const { id = '' } = useParams()
   const scan = useScan(id)
   const copy = useCopy()
+  const { refresh } = useCredits()
+  const [watchError, setWatchError] = useState<string | null>(null)
+  const refunded = scan.error?.refunded
+  useEffect(() => {
+    if (refunded) {
+      void refresh()
+      refreshWatchMe()
+    }
+  }, [refunded, refresh])
   const [filter, setFilter] = useState<Filter>('all')
   const [openId, setOpenId] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
@@ -27,6 +38,7 @@ export function Scan() {
 
   // Keep watching the company behind this deck: its site is re-checked and the deck's claims re-flagged on change.
   const watch = async () => {
+    setWatchError(null)
     setWatching(true)
     try {
       const r = await watchApi.watchFromScan(id)
@@ -42,6 +54,8 @@ export function Scan() {
         return
       }
       navigate(`/watch/${r.company.id}`)
+    } catch {
+      setWatchError("Couldn’t add this report’s company. Try again.")
     } finally {
       setWatching(false)
     }
@@ -75,7 +89,7 @@ export function Scan() {
         <section className="scan-failed">
           <h1 className="display">The scan stopped</h1>
           <p>{scan.error?.message}</p>
-          <p>{scan.error?.refunded ? 'Your credit has been refunded.' : 'If a credit was used, it will be refunded.'}</p>
+          {refunded && <p>Your credit has been refunded.</p>}
           <Link className="btn" to="/">
             <ArrowLeft size={18} aria-hidden="true" /> Try again
           </Link>
@@ -106,6 +120,7 @@ export function Scan() {
             {copied ? 'Link copied' : 'Share report'}
           </button>
         </div>
+        {watchError && <p role="alert">{watchError}</p>}
       </header>
 
       <div className="scan-grid">
@@ -138,7 +153,7 @@ export function Scan() {
               />
             ))}
           </ul>
-          {scan.claims.length === 0 && <p className="rows-empty">{copy.scanning}</p>}
+          {scan.claims.length === 0 && <p className="rows-empty">{scan.status === 'done' ? 'No checkable claims were found in this deck.' : copy.scanning}</p>}
           {scan.claims.length > 0 && visible.length === 0 && <p className="rows-empty">No claims in this group.</p>}
         </section>
 

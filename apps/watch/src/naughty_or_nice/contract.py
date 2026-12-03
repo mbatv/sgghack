@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 
 from flask import Blueprint, Response, jsonify, request, stream_with_context
 
-from .billing import BillingError
+from .billing import BillingError, WEB_PRODUCTS
 from .db import now_iso
 from .runtime import rt
 
@@ -65,38 +65,18 @@ def cors(resp):
 def preflight():
     if request.method == "OPTIONS":
         return Response(status=204)
-    _ensure_tables()
     return None
-
-
-_tables_ready = False
-
-
-def _ensure_tables():
-    global _tables_ready
-    if _tables_ready:
-        return
-    with rt().db.connect() as conn:
-        conn.executescript("""
-            CREATE TABLE IF NOT EXISTS web_users (uid TEXT PRIMARY KEY, credits INTEGER NOT NULL, watchlist INTEGER NOT NULL DEFAULT 0,
-                                                  created_at TEXT NOT NULL);
-            CREATE TABLE IF NOT EXISTS web_watch (uid TEXT NOT NULL, company_id TEXT NOT NULL, added_at TEXT NOT NULL,
-                                                  PRIMARY KEY (uid, company_id));
-            CREATE TABLE IF NOT EXISTS web_receipts (id TEXT PRIMARY KEY, uid TEXT NOT NULL, event_id TEXT NOT NULL,
-                                                     body_json TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE (uid, event_id));
-        """)
-    _tables_ready = True
 
 
 def uid() -> str:
     u = (request.headers.get("x-user-id") or request.args.get("uid") or "").strip()[:80]
     if not u:
         u = "anon"
-    with rt().db.connect() as conn:
+    with rt().db.tx() as conn:
         new = conn.execute("INSERT OR IGNORE INTO web_users (uid, credits, created_at) VALUES (?, ?, ?)",
                            (u, FREE_DEMO_CREDITS, now_iso())).rowcount
         if new:  # like the mock's DEFAULT_WATCHED: a new browser starts with the companies already on the list
-            for r in conn.execute("SELECT id FROM companies WHERE id != ? ORDER BY name", (DEMO_ID,)).fetchall():
+            for r in conn.execute("SELECT id FROM companies WHERE id != ? AND id NOT IN (SELECT company_id FROM scans WHERE company_id IS NOT NULL) ORDER BY name", (DEMO_ID,)).fetchall():
                 conn.execute("INSERT OR IGNORE INTO web_watch (uid, company_id, added_at) VALUES (?, ?, ?)", (u, r["id"], now_iso()))
     return u
 
@@ -346,8 +326,8 @@ def changes_stream():
 @contract_bp.get("/api/me")
 def me():
     u = uid()
-    row = rt().db.one("SELECT credits, watchlist FROM web_users WHERE uid = ?", (u,))
-    return jsonify({"credits": row["credits"], "watchlist": bool(row["watchlist"])})
+    row = rt().db.one("SELECT credits, watchlist, live_credits FROM web_users WHERE uid = ?", (u,))
+    return jsonify({"credits": row["credits"], "watchlist": bool(row["watchlist"]), "liveCredits": row["live_credits"]})
 
 
 @contract_bp.post("/api/receipts")
@@ -367,6 +347,9 @@ def receipt_for_event():
     if not (a or b):
         return jsonify({"error": "no_snapshot", "refunded": True}), 404  # checked before any charge
     with db.tx() as conn:
+        prior = conn.execute("SELECT body_json FROM web_receipts WHERE uid = ? AND event_id = ?", (u, event_id)).fetchone()
+        if prior:
+            return jsonify(json.loads(prior["body_json"]))
         cur = conn.execute("UPDATE web_users SET credits = credits - 1 WHERE uid = ? AND credits > 0", (u,))
         if cur.rowcount == 0:
             return jsonify({"error": "no_credits"}), 402
@@ -399,11 +382,6 @@ def get_receipt(receipt_id):
 @contract_bp.post("/api/watchlist")
 def add_to_watchlist():
     """Watch a company by URL or name: the engine finds its pages, backfills its history and checks its promises."""
-    from urllib.parse import urlparse
-
-    from .companies import add_company_by_name, slug
-    from .discovery import registrable
-
     u = uid()
     if not rt().db.one("SELECT watchlist FROM web_users WHERE uid = ?", (u,))["watchlist"]:
         return jsonify({"error": "no_plan"}), 402
@@ -411,41 +389,33 @@ def add_to_watchlist():
     raw = str(body.get("url") or body.get("name") or "").strip()
     if not raw:
         return jsonify({"error": "invalid", "message": "give a company URL or name"}), 400
-    host = urlparse(raw if "://" in raw else "https://" + raw).netloc if "." in raw and " " not in raw else ""
-    existing = None
-    if host:
-        dom = registrable(host)
-        existing = rt().db.one("SELECT id FROM companies WHERE domain = ?", (dom,))
-        name = dom.split(".")[0].replace("-", " ").title()
-    else:
-        name = raw
-        existing = rt().db.one("SELECT id FROM companies WHERE id = ?", (slug(name),))
-    if existing:
-        cid = existing["id"]
-    else:
-        try:
-            cid, _ = add_company_by_name(name)
-        except ValueError as e:
-            return jsonify({"error": "not_found", "message": str(e)}), 404
-    rt().db.run("INSERT OR IGNORE INTO web_watch (uid, company_id, added_at) VALUES (?, ?, ?)", (u, cid, now_iso()))
-    if body.get("settings"):
-        rt().db.set_setting(f"websettings:{cid}", json.dumps(body["settings"]))
-    return jsonify({"company": to_company(_view(cid))[0]})
+    from .companies import ensure_company
+
+    try:
+        cid = ensure_company(raw)  # the same path as the deck check on the home page
+    except ValueError as e:
+        return jsonify({"error": "not_found", "message": str(e)}), 404
+    return track_company(u, cid, body.get("settings"))
 
 
-@contract_bp.post("/api/watch")
-def watch_from_scan():
-    return jsonify({"error": "not_supported", "message": "Deck scans live in the TypeScript API; add the company by URL instead."}), 404
+def track_company(user: str, company_id: str, settings=None):
+    rt().db.run("INSERT OR IGNORE INTO web_watch (uid, company_id, added_at) VALUES (?, ?, ?)",
+                (user, company_id, now_iso()))
+    if isinstance(settings, dict) and settings:
+        rt().db.set_setting(f"websettings:{company_id}", json.dumps(settings))
+    return jsonify({"company": to_company(_view(company_id))[0]})
 
 
 @contract_bp.post("/api/checkout")
 def checkout():
     u = uid()
     product = (request.get_json(silent=True) or {}).get("product")
-    if product not in ("receipts", "watchlist"):
+    if not isinstance(product, str) or product not in ("receipts", "watchlist", *WEB_PRODUCTS):
         return jsonify({"error": "bad_request"}), 400
     origin = request.headers.get("Origin", "")
-    success = f"{origin}/success?product={product}" if origin.startswith("https://") else None
+    allowed = {o.strip() for o in rt().s.web_origins.split(",")}
+    web_origin = origin if origin in allowed else rt().s.web_base_url
+    success = f"{web_origin}/success?product={product}" if web_origin.startswith("https://") else None
     try:
         url = rt().run(rt().billing.create_checkout(product, metadata={"uid": u}, success_url=success), timeout=30)
     except BillingError as e:
@@ -453,15 +423,17 @@ def checkout():
     return jsonify({"checkoutUrl": url})
 
 
-def grant_web_purchase(uid_: str, kind: str, units: int) -> None:
-    """Called once per paid order (from billing fulfilment) when the checkout came from the web app."""
-    _ensure_tables()
-    db = rt().db
-    db.run("INSERT OR IGNORE INTO web_users (uid, credits, created_at) VALUES (?, ?, ?)", (uid_, FREE_DEMO_CREDITS, now_iso()))
-    if kind == "receipts":
-        db.run("UPDATE web_users SET credits = credits + ? WHERE uid = ?", (units * rt().s.receipts_per_pack, uid_))
+def grant_web_purchase(conn, uid_: str, kind: str, units: int, receipts_per_pack: int) -> None:
+    """Credit the browser in the same transaction that marks its order fulfilled."""
+    conn.execute("INSERT OR IGNORE INTO web_users (uid, credits, created_at) VALUES (?, ?, ?)",
+                 (uid_, FREE_DEMO_CREDITS, now_iso()))
+    if kind == "watchlist":
+        conn.execute("UPDATE web_users SET watchlist = 1 WHERE uid = ?", (uid_,))
+    elif kind == "live":
+        conn.execute("UPDATE web_users SET live_credits = live_credits + ? WHERE uid = ?", (units, uid_))
     else:
-        db.run("UPDATE web_users SET watchlist = 1 WHERE uid = ?", (uid_,))
+        credits = receipts_per_pack if kind == "receipts" else WEB_PRODUCTS[kind][2]
+        conn.execute("UPDATE web_users SET credits = credits + ? WHERE uid = ?", (units * credits, uid_))
 
 
 # ---- demo shop: a pricing page the engine serves itself, editable on stage -----------------------------

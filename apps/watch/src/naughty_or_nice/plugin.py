@@ -25,9 +25,11 @@ def register_content_fetcher():
 @hookimpl
 def register_blueprints(datastore):
     rt().datastore = datastore
+    from . import scans  # register scan and live routes before mounting the blueprint
     from .contract import contract_bp
     from .web import admin_bp, public_bp
 
+    scans.recover_stale_scans()
     _start_poller()
     for row in rt().db.all("SELECT id FROM companies"):
         from .companies import refresh_status
@@ -79,10 +81,15 @@ def _start_poller() -> None:
 
     def loop():
         from .companies import poll_monitors
+        from .scans import recover_stale_scans
 
         while True:
             time.sleep(60)
             r = rt()
+            try:
+                recover_stale_scans()
+            except Exception:
+                logger.exception("could not recover stale scans")
             jobs = [poll_monitors(), _drain_creem_cli(), r.billing.retry_failed_reversals(), r.billing.recover_stale_charges()]
             if int(time.time()) % 86400 < 60:  # once a day: recheck company commitments and disclosures
                 from .companies import refresh_promises

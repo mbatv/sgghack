@@ -210,6 +210,14 @@ class Discoverer:
         except Exception:
             return None
 
+    async def discover_domain(self, name: str, domain: str) -> Discovery:
+        """When the website is already known (a URL was given): skip the name search."""
+        notes: list[str] = []
+        (base, pages), (li, li_ev) = await asyncio.gather(self.find_pages(domain, notes), self.find_linkedin(name, domain, notes))
+        if li:
+            pages["linkedin"] = li
+        return Discovery(name, domain, base + "/", pages, li, li_ev, notes, [{"domain": domain, "score": 0, "hits": 0}])
+
     async def discover(self, name: str) -> Discovery:
         notes: list[str] = []
         domain, cands = await self.find_domain(name, notes)

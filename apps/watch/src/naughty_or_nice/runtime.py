@@ -21,6 +21,7 @@ class Runtime:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._lock = threading.Lock()
         self.datastore: Any = None  # changedetection.io's store, set when the plugin mounts
+        self.onboarding: dict[str, Future] = {}
         self.force_store: set[str] = set()  # watch uuids whose next live read must be stored ("Check now")
         self.status_cache: dict[str, str] = {}  # watch uuid -> short text for the watch list
         self._keenable_clients: dict[int, Any] = {}
@@ -37,11 +38,16 @@ class Runtime:
 
     def submit(self, coro: Coroutine) -> Future:
         fut = asyncio.run_coroutine_threadsafe(coro, self.loop())
-        fut.add_done_callback(lambda f: f.exception() and logger.opt(exception=f.exception()).error("background task failed"))
+        fut.add_done_callback(lambda f: not f.cancelled() and f.exception() and logger.opt(exception=f.exception()).error("background task failed"))
         return fut
 
     def run(self, coro: Coroutine, timeout: float = 180) -> Any:
-        return asyncio.run_coroutine_threadsafe(coro, self.loop()).result(timeout)
+        future = asyncio.run_coroutine_threadsafe(coro, self.loop())
+        try:
+            return future.result(timeout)
+        except TimeoutError:
+            future.cancel()
+            raise
 
     # ---- services -----------------------------------------------------------------------------
 

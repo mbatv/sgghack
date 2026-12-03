@@ -238,7 +238,7 @@ def test_web_contract(stack):
     assert {t["signal"] for t in co["company"]["tracked"]} == {"pricing"}
     ev = next(e for e in co["events"] if e["category"] == "price_up")
     assert ev["beforeQuote"] and ev["afterQuote"] and not ev["major"] and ev["label"] == "neutral"
-    assert c.get("/api/me", headers=h).get_json() == {"credits": 3, "watchlist": False}
+    assert c.get("/api/me", headers=h).get_json() == {"credits": 3, "watchlist": False, "liveCredits": 1}
     r1 = c.post("/api/receipts", json={"eventId": ev["id"]}, headers=h).get_json()
     assert r1["category"] == "price_up" and r1["signature"] and r1["hashAfter"]
     assert c.post("/api/receipts", json={"eventId": ev["id"]}, headers=h).get_json()["id"] == r1["id"]  # no second charge
@@ -250,3 +250,153 @@ def test_web_contract(stack):
         assert c.post("/api/receipts", json={"eventId": "999999"}, headers=h).status_code == 404
     assert c.post("/api/watchlist", json={"url": "https://example.org"}, headers=h).status_code == 402  # no plan
     assert c.options("/api/receipts", headers={**h, "Access-Control-Request-Method": "POST"}).status_code == 204
+
+
+class DeckClaude:
+    def __init__(self, fail=False):
+        self.fail = fail
+        self.beta = SimpleNamespace(messages=self)
+        self.messages = self
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_):
+        return None
+
+    async def parse(self, *, messages, output_format, **_):
+        from naughty_or_nice.scans import DeckExtraction, SpokenClaims
+
+        if self.fail:
+            raise RuntimeError("service unavailable")
+        claims = [
+            {"text": "Our Pro plan cost €49 per month in January 2025.", "type": "product", "page": 1, "query": "Acme Pro pricing"},
+            {"text": "We reached €10m ARR.", "type": "traction", "page": 2, "query": "Acme ARR"},
+        ]
+        if output_format is DeckExtraction:
+            assert base64.b64decode(messages[0]["content"][0]["source"]["data"]).startswith(b"%PDF-")
+            parsed = DeckExtraction(company="Acme", claims=claims)
+        else:
+            assert output_format is SpokenClaims
+            parsed = SpokenClaims(claims=claims[:1])
+        return SimpleNamespace(stop_reason="end_turn", parsed_output=parsed)
+
+    async def create(self, *, messages, **_):
+        text = messages[0]["content"]
+        claim, source_text = text.split("\n\n", 1)
+        sources = json.loads(source_text)
+        idx = next((i for i, s in enumerate(sources) if "€49" in s["text"]), 0)
+        quote = "Pro: €49 / month" if "Pro plan" in claim else "Made up quote"
+        response = {"status": "supported" if "Pro plan" in claim else "contradicted",
+                    "reasoning": "Compare the quote with the deck.", "evidence": [{"source": idx, "quote": quote}]}
+        return SimpleNamespace(content=[SimpleNamespace(type="text", text=json.dumps(response))])
+
+
+def test_upload_checks_archive_and_web_and_reuses_company(stack, monkeypatch):
+    from io import BytesIO
+
+    from naughty_or_nice import elfred
+
+    c, r = stack.client, stack.r
+    search_queries = []
+
+    async def search(query, **_):
+        search_queries.append(query)
+        hit = SimpleNamespace(url="https://source.test/acme", title="Acme", published_at=None,
+                              snippet="Acme offers an enterprise plan.")
+        return SimpleNamespace(results=[hit])
+
+    monkeypatch.setattr(elfred, "make_client", lambda **_: DeckClaude())
+    monkeypatch.setattr(stack.f.keenable, "search", search, raising=False)
+    h = {"x-user-id": "scan-browser", "Origin": "https://elfred.example"}
+    r.db.run("UPDATE companies SET domain = ? WHERE id = ?", ("acme.test", "acme"))
+    assert c.post("/api/scans", data={"url": "Acme", "deck": (BytesIO(b"text"), "bad.pdf")}, headers=h).status_code == 400
+    assert c.get("/api/me", headers=h).get_json()["credits"] == 3
+
+    res = c.post("/api/scans", data={"url": "Acme", "deck": (BytesIO(b"%PDF-1.7\n"), "test.pdf")}, headers=h)
+    assert res.status_code == 200
+    path = "/api/scans/" + res.get_json()["scanId"]
+    report = wait_for(lambda: (j := c.get(path).get_json())["status"] != "running" and j, timeout=10)
+    assert report["status"] == "done"
+    assert report["companyId"] == "acme"
+    assert len(search_queries) == 2
+    verified, unverified = report["claims"]
+    assert verified["status"] == "supported" and verified["page"] == 1
+    capture = verified["sources"][0]["url"].removeprefix("https://non.test")
+    assert verified["sources"][0]["quote"] in c.get(capture).get_json()["content"]
+    assert unverified["status"] == "unverified" and unverified["sources"] == []
+    assert report["history"] and report["verdict"]["score"] > 0
+
+    sse = c.get(path + "/events", headers=h)
+    assert sse.headers["Access-Control-Allow-Origin"] == h["Origin"]
+    events = [json.loads(line[6:]) for line in sse.get_data(as_text=True).splitlines() if line.startswith("data: ")]
+    assert events[0] == {"type": "stage", "stage": "extract"}
+    assert events[-1] == {"type": "done"} and events[-2]["type"] == "verdict"
+    resumed = c.get(path + "/events", headers={**h, "Last-Event-ID": str(len(events) - 1)})
+    assert resumed.get_data(as_text=True).count("data: ") == 1
+    assert c.get("/api/me", headers=h).get_json()["credits"] == 2
+
+    body = {"scanId": report["id"]}
+    assert c.post("/api/watch", json=body, headers=h).status_code == 402
+    r.db.run("UPDATE web_users SET watchlist = 1 WHERE uid = ?", (h["x-user-id"],))
+    by_url = c.post("/api/watchlist", json={"url": "https://www.acme.test"}, headers=h).get_json()
+    by_scan = c.post("/api/watch", json=body, headers=h).get_json()
+    assert by_url["company"]["id"] == by_scan["company"]["id"] == report["companyId"]
+
+
+def test_failed_paid_scan_refunds_once(stack, monkeypatch):
+    from io import BytesIO
+
+    from naughty_or_nice import elfred, scans
+
+    monkeypatch.setattr(elfred, "make_client", lambda **_: DeckClaude(fail=True))
+    c, r = stack.client, stack.r
+    h = {"x-user-id": "scan-refund"}
+    c.get("/api/me", headers=h)
+    r.db.run("UPDATE web_users SET credits = 1 WHERE uid = ?", (h["x-user-id"],))
+    data = {"url": "Acme", "deck": (BytesIO(b"%PDF-1.7\n"), "failed.pdf")}
+    scan_id = c.post("/api/scans", data=data, headers=h).get_json()["scanId"]
+    path = f"/api/scans/{scan_id}"
+    wait_for(lambda: c.get(path).get_json()["status"] == "failed", timeout=10)
+    assert json.loads(c.get(path + "/events").get_data(as_text=True).split("data: ")[-1])["refunded"] is True
+    scans.finish_scan(scan_id, {}, error="Duplicate failure")
+    assert c.get("/api/me", headers=h).get_json()["credits"] == 1
+
+
+def test_live_purchases_and_read_only_pairing(stack, monkeypatch):
+    from naughty_or_nice import elfred
+
+    c, r, f = stack.client, stack.r, stack.f
+    h = {"x-user-id": "live-browser"}
+    monkeypatch.setattr(elfred, "make_client", lambda **_: DeckClaude())
+
+    async def search(*_, **__):
+        return SimpleNamespace(results=[])
+
+    monkeypatch.setattr(f.keenable, "search", search, raising=False)
+    room = c.post("/api/live", headers=h).get_json()["room"]
+    route = f"/api/live/{room}"
+    assert c.post("/api/live", headers=h).status_code == 402
+    pitch = {"text": "Our Pro plan cost €49 per month in January 2025."}
+    assert c.post(route + "/transcript", json=pitch, headers={"x-user-id": "visitor"}).status_code == 404
+    assert c.post(route + "/transcript", json=pitch, headers=h).status_code == 202
+    recent = wait_for(lambda: (evs := c.get(route + "/recent").get_json()) and len(evs) == 3 and evs, timeout=10)
+    assert recent[-1]["claim"]["status"] == "unverified" and recent[-1]["claim"]["sources"] == []
+    assert c.get("/api/live/not-a-room/recent").status_code == 404
+
+    for product, field, increment in (("pack10", "credits", 10), ("live", "liveCredits", 1)):
+        before = c.get("/api/me", headers=h).get_json()[field]
+        assert c.post("/api/checkout", json={"product": product}, headers=h).status_code == 200
+        checkout = "ch_new_" + product
+        f.creem.checkout_store[checkout] = {
+            "status": "completed", "order": {"id": "ord_new_" + product, "status": "paid"},
+            "customer": {"id": "cust_scan"}, "product": {"id": r.db.get_setting("creem_product_" + product)},
+            "metadata": {"uid": h["x-user-id"]},
+        }
+        body = json.dumps({"id": "event_" + product, "eventType": "checkout.completed", "object": {"id": checkout}}).encode()
+        signature = hmac.new(SECRET.encode(), body, hashlib.sha256).hexdigest()
+        for _ in range(2):
+            reply = c.post("/api/engine/webhooks/creem", data=body, headers={"creem-signature": signature})
+            assert reply.status_code == 200
+        r.run(r.billing.fulfil_checkout(checkout))  # replay even when delivery has a different webhook ID
+        assert c.get("/api/me", headers=h).get_json()[field] == before + increment

@@ -156,10 +156,12 @@ class FakeExtractor:
         self.fail = fail
         self.calls = 0
 
-    async def extract(self, kind, content):
+    async def extract(self, kind, content, captured_at=None):
         self.calls += 1
         if self.fail:
             raise RuntimeError("model unavailable")
+        if kind != "pricing":
+            return [], [], "fake-model"
         plans = []
         for line in content.splitlines():
             if ":" in line:

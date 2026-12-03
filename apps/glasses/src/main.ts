@@ -12,7 +12,19 @@ const params = new URLSearchParams(location.search)
 const room = (params.get('room') ?? 'demo').replace(/[^a-z0-9-]/gi, '').slice(0, 32) || 'demo'
 const skin = params.get('skin') === 'plain' ? 'plain' : 'xmas'
 const speak = params.get('speak') === '1'
-const API = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/$/, '') ?? ''
+function apiOrigin(): string {
+  const paired = params.get('api')
+  if (paired) {
+    try {
+      const url = new URL(paired)
+      if (url.protocol === 'https:' || (url.protocol === 'http:' && url.hostname === 'localhost')) return url.origin
+    } catch {
+      // Fall back to the configured engine.
+    }
+  }
+  return String(import.meta.env.VITE_WATCH_API ?? import.meta.env.VITE_API_BASE ?? '').replace(/\/+$/, '')
+}
+const API = apiOrigin()
 const MAX_CARDS = 12
 
 const LABELS: Record<'xmas' | 'plain', Record<ClaimStatus, string>> = {

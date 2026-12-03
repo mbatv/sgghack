@@ -10,8 +10,11 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
+import threading
 import re
 from datetime import datetime
+from urllib.parse import urlsplit
 
 from loguru import logger
 
@@ -44,6 +47,69 @@ async def discover(name: str):
 
     r = rt()
     return await Discoverer(r.keenable, r.tm, chooser=claude_chooser, since=r.s.backfill_from).discover(name)
+
+
+_company_lock = threading.Lock()
+
+
+def company_input(raw: str) -> tuple[str, str | None]:
+    """Normalise a company name or extract a public website hostname."""
+    raw = raw.strip()
+    if not raw or len(raw) > 253:
+        raise ValueError("Give a company name or website.")
+    if "://" not in raw and (" " in raw or "." not in raw or raw.endswith(".")):
+        return raw, None
+    url = urlsplit(raw if "://" in raw else "https://" + raw)
+    host = url.hostname or ""
+    if (url.scheme not in ("http", "https") or url.username or url.password
+            or not re.fullmatch(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}", host)):
+        raise ValueError("Give a company name or a valid public website.")
+    return raw, host.removeprefix("www.")
+
+
+def ensure_company(raw: str, name_hint: str | None = None) -> str:
+    """Resolve the same company and start the same onboarding for watchlist and deck checks."""
+    from .discovery import Discoverer, claude_chooser
+
+    r = rt()
+    raw, domain = company_input(raw)
+    name = ((name_hint or "").strip()[:120] or domain.split(".")[0].replace("-", " ").title()) if domain else raw
+    if domain:
+        row = r.db.one("SELECT id FROM companies WHERE domain = ? OR id IN "
+                       "(SELECT company_id FROM pages WHERE url IN (?, ?, ?, ?))",
+                       (domain, f"https://{domain}/", f"https://www.{domain}/", f"https://{domain}", f"https://www.{domain}"))
+        if row:
+            return row["id"]
+        discoverer = Discoverer(r.keenable, r.tm, chooser=claude_chooser, since=r.s.backfill_from)
+        found = r.run(discoverer.discover_domain(name, domain), timeout=240)
+    else:
+        row = r.db.one("SELECT id FROM companies WHERE name = ? COLLATE NOCASE", (name,))
+        if row:
+            return row["id"]
+        found = r.run(discover(name), timeout=240)
+        if not found.domain:
+            raise ValueError(f"Could not find a website for {name!r}.")
+
+    with _company_lock:
+        row = r.db.one("SELECT id FROM companies WHERE domain = ?", (found.domain,))
+        if row:
+            return row["id"]
+        cid = slug(name)
+        if r.db.one("SELECT id FROM companies WHERE id = ?", (cid,)):
+            cid += "-" + hashlib.sha256(found.domain.encode()).hexdigest()[:12]
+        return add_company(name, found.pages, domain=found.domain,
+                           discovery=json.dumps(found.as_dict()), company_id=cid)
+
+
+async def wait_for_onboarding(company_id: str, timeout: float = 180) -> None:
+    """Wait for the existing job through its analysis phase, without starting a second one."""
+    with _company_lock:
+        future = rt().onboarding.get(company_id)
+    if future is not None:
+        try:
+            await asyncio.wait_for(asyncio.shield(asyncio.wrap_future(future)), timeout)
+        except TimeoutError:
+            logger.info(f"Still onboarding {company_id}; using available company history")
 
 
 def add_company_by_name(name: str) -> tuple[str, dict]:
@@ -85,7 +151,9 @@ def add_company(name: str, urls: dict[str, str], *, is_test: bool = False, domai
             "time_between_check_use_default": False,
         })
         r.db.run("INSERT INTO pages (company_id, kind, url, watch_uuid) VALUES (?, ?, ?, ?)", (company_id, kind, url, watch_uuid))
-    r.submit(onboard(company_id))
+    future = r.submit(onboard(company_id))
+    r.onboarding[company_id] = future
+    future.add_done_callback(lambda _: r.onboarding.pop(company_id, None))
     return company_id
 
 

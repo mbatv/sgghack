@@ -30,6 +30,12 @@ from .timemachine import TimeMachine
 
 RECEIPT_PRODUCT = "receipts"
 WATCHLIST_PRODUCT = "watchlist"
+WEB_PRODUCTS = {
+    "single": ("Single report", 1500, 1),
+    "pack10": ("Investor pack (10 reports)", 9900, 10),
+    "founder": ("Founder self-check", 2900, 1),
+    "live": ("Live meeting", 4900, 1),
+}
 ENV_NAME = "NAUGHTY_OR_NICE_API_KEY"
 
 
@@ -66,8 +72,8 @@ class Billing:
 
     # ---- products ---------------------------------------------------------------------------------
 
-    async def ensure_products(self) -> dict[str, str]:
-        """Creates the two products once (idempotency keys make a re-run safe) and remembers their ids."""
+    async def ensure_products(self, kinds: tuple[str, ...] | None = None) -> dict[str, str]:
+        """Create the requested products once and remember their IDs."""
         specs = {
             RECEIPT_PRODUCT: dict(
                 name=f"Receipt pack ({self.s.receipts_per_pack} receipts)",
@@ -82,8 +88,13 @@ class Billing:
                 price=2900, currency="EUR", billing_type="recurring", billing_period="every-month", tax_category="saas",
             ),
         }
+        specs.update({
+            kind: dict(name=name, description=name, price=price, currency="EUR", billing_type="onetime", tax_category="saas")
+            for kind, (name, price, _) in WEB_PRODUCTS.items()
+        })
         out: dict[str, str] = {}
-        for kind, spec in specs.items():
+        for kind in kinds or tuple(specs):
+            spec = specs[kind]
             existing = self.db.get_setting(f"creem_product_{kind}")
             if existing:
                 out[kind] = existing
@@ -99,13 +110,15 @@ class Billing:
         return out
 
     def product_kind(self, product_id: str) -> str | None:
-        for kind in (RECEIPT_PRODUCT, WATCHLIST_PRODUCT):
+        for kind in (RECEIPT_PRODUCT, WATCHLIST_PRODUCT, *WEB_PRODUCTS):
             if self.db.get_setting(f"creem_product_{kind}") == product_id:
                 return kind
         return None
 
     async def create_checkout(self, kind: str, *, metadata: dict | None = None, success_url: str | None = None) -> str:
         product_id = self.db.get_setting(f"creem_product_{kind}")
+        if not product_id and kind in WEB_PRODUCTS:
+            product_id = (await self.ensure_products((kind,)))[kind]
         if not product_id:
             raise BillingError(503, "not_configured", "Products are not set up yet: run `non setup-creem`.")
         params = {"product_id": product_id, "request_id": "non_" + secrets.token_hex(8)}
@@ -197,7 +210,7 @@ class Billing:
                 "INSERT OR IGNORE INTO orders (order_id, checkout_id, customer_id, product_id, product_kind, units) VALUES (?, ?, ?, ?, ?, ?)",
                 (order_id, checkout_id, customer_id, product_id, kind, units),
             )
-        account_id = await self.ensure_account(customer_id)
+        account_id = await self.ensure_account(customer_id) if kind not in WEB_PRODUCTS else None
         credits_txn = None
         if kind == RECEIPT_PRODUCT:
             txn = await self.creem.credits.credit(
@@ -205,7 +218,7 @@ class Billing:
                 idempotency_key=f"non-order-{order_id}",
             )
             credits_txn = txn.get("id")
-        else:
+        elif kind == WATCHLIST_PRODUCT:
             period_end = None
             if isinstance(subscription, dict):
                 period_end = subscription.get("current_period_end_date")
@@ -221,9 +234,8 @@ class Billing:
             existing_key = conn.execute(
                 "SELECT key_hash FROM api_keys WHERE creem_customer_id = ? AND disabled = 0 AND grant_id IS NULL", (customer_id,)
             ).fetchone()
-            first_time = row["fulfilled_at"] is None
             if row["fulfilled_at"] is None:
-                if existing_key is None and grant_id is None:
+                if kind not in WEB_PRODUCTS and existing_key is None and grant_id is None:
                     raw_key = "non_" + secrets.token_urlsafe(32)
                     conn.execute(
                         "INSERT INTO api_keys (key_hash, key_hint, creem_customer_id, credits_account_id, source, created_at) "
@@ -235,10 +247,10 @@ class Billing:
                     "key_hash = ? WHERE order_id = ?",
                     (now_iso(), credits_txn, raw_key, hash_key(raw_key) if raw_key else (existing_key["key_hash"] if existing_key else None), order_id),
                 )
-        if web_uid and first_time:  # bought from the web app: credit that browser, once per order
-            from .contract import grant_web_purchase
+                if web_uid:
+                    from .contract import grant_web_purchase
 
-            grant_web_purchase(str(web_uid)[:80], kind, units)
+                    grant_web_purchase(conn, str(web_uid)[:80], kind, units, self.s.receipts_per_pack)
         return {"order_id": order_id, "kind": kind, "customer_id": customer_id, "account_id": account_id}
 
     def reveal_key_once(self, checkout_id: str) -> str | None:

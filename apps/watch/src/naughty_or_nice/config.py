@@ -34,6 +34,7 @@ class Settings:
     )
     # Origins allowed to call the watch contract (the web app on Vercel); "*" allows any.
     web_origins: str = field(default_factory=lambda: _env("WEB_ORIGINS", "*"))
+    web_base_url: str = field(default_factory=lambda: _env("WEB_BASE_URL", "https://elfred-omega.vercel.app").rstrip("/"))
     public_base_url: str = field(default_factory=lambda: _env("PUBLIC_BASE_URL", "http://localhost:5055").rstrip("/"))
     backfill_from: str = field(default_factory=lambda: _env("BACKFILL_FROM", "2025-01-01T00:00:00Z"))
     receipts_per_pack: int = field(default_factory=lambda: int(_env("RECEIPTS_PER_PACK", "10")))

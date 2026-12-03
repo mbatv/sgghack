@@ -17,6 +17,8 @@ export interface Api {
   subscribeLive(room: string, onEvent: (e: LiveEvent) => void): () => void
 }
 
+export const engineBase = String(import.meta.env.VITE_WATCH_API ?? '').trim().replace(/\/+$/, '')
+
 const USER_KEY = 'nn.userId'
 
 export function userId(): string {
@@ -38,7 +40,10 @@ export function userId(): string {
 }
 
 async function json<T>(res: Response): Promise<T> {
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`)
+  if (!res.ok) {
+    const body = await res.json().catch(() => null) as { message?: string } | null
+    throw new Error(body?.message ?? `${res.status} ${res.statusText}`)
+  }
   return res.json() as Promise<T>
 }
 
@@ -75,34 +80,37 @@ const realApi: Api = {
     const body = new FormData()
     if (deck) body.append('deck', deck)
     body.append('url', url)
-    const res = await fetch('/api/scans', { method: 'POST', body, headers: { 'x-user-id': userId() } })
+    const res = await fetch(engineBase + '/api/scans', { method: 'POST', body, headers: { 'x-user-id': userId() } })
     if (res.status === 402) return { error: 'no_credits' }
     return json(res)
   },
   subscribe(scanId, onEvent) {
-    // EventSource can't send headers, so the user id goes in the query string.
-    const es = new EventSource(`/api/scans/${scanId}/events?uid=${encodeURIComponent(userId())}`)
+    const path = `${engineBase}/api/scans/${encodeURIComponent(scanId)}`
+    const url = engineBase ? `${path}/events` : `${path}/events?uid=${encodeURIComponent(userId())}`
+    const es = new EventSource(url)
+    let errors = 0
+    es.onopen = () => { errors = 0 }
     es.onmessage = (m) => {
       const e = JSON.parse(m.data) as ScanEvent
       onEvent(e)
       if (e.type === 'done' || e.type === 'error') es.close()
     }
     es.onerror = () => {
-      if (es.readyState === EventSource.CLOSED) return
+      if (engineBase && es.readyState === EventSource.CONNECTING && ++errors < 4) return
       es.close()
-      onEvent({ type: 'error', message: 'Lost connection to the scan.', refunded: false })
+      onEvent({ type: 'error', message: 'The scan connection was interrupted. Reopen this report to check its progress.', refunded: false })
     }
     return () => es.close()
   },
   async getScan(scanId) {
-    return json(await fetch(`/api/scans/${scanId}`, { headers: { 'x-user-id': userId() } }))
+    return json(await fetch(`${engineBase}/api/scans/${scanId}`, { headers: { 'x-user-id': userId() } }))
   },
   async getMe() {
-    return json(await fetch('/api/me', { headers: { 'x-user-id': userId() } }))
+    return json(await fetch(engineBase + '/api/me', { headers: { 'x-user-id': userId() } }))
   },
   async checkout(product) {
     return json(
-      await fetch('/api/checkout', {
+      await fetch(engineBase + '/api/checkout', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-user-id': userId() },
         body: JSON.stringify({ product }),
@@ -110,12 +118,12 @@ const realApi: Api = {
     )
   },
   async startLive() {
-    const res = await fetch('/api/live', { method: 'POST', headers: { 'x-user-id': userId() } })
+    const res = await fetch(engineBase + '/api/live', { method: 'POST', headers: { 'x-user-id': userId() } })
     if (res.status === 402) return { error: 'no_credits' }
     return json(res)
   },
   async sendTranscript(room, text) {
-    const res = await fetch(`/api/live/${encodeURIComponent(room)}/transcript`, {
+    const res = await fetch(`${engineBase}/api/live/${encodeURIComponent(room)}/transcript`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-user-id': userId() },
       body: JSON.stringify({ text }),
@@ -124,30 +132,39 @@ const realApi: Api = {
   },
   subscribeLive(room, onEvent) {
     // Live keeps reconnecting: a meeting shouldn't end because the wifi blinked.
-    return sse<LiveEvent>(`/api/live/${encodeURIComponent(room)}/events`, onEvent, () =>
+    return sse<LiveEvent>(`${engineBase}/api/live/${encodeURIComponent(room)}/events`, onEvent, () =>
       onEvent({ type: 'error', message: 'Reconnecting…' }),
     )
   },
 }
 
-function useMock(): boolean {
-  if (import.meta.env.VITE_MOCK === '1') return true
+function mockEnabled(): boolean {
   const p = new URLSearchParams(location.search)
+  const mockKey = engineBase ? 'nn.explicitMock' : 'nn.mock'
+  if (p.get('mock') === '0') {
+    try {
+      sessionStorage.removeItem(mockKey)
+    } catch {
+      // Storage can be disabled.
+    }
+    return false
+  }
   if (p.has('mock') || p.get('replay') === 'demo') {
     try {
-      sessionStorage.setItem('nn.mock', '1')
+      sessionStorage.setItem(mockKey, '1')
     } catch {
       // ignore
     }
     return true
   }
+  if (!engineBase && import.meta.env.VITE_MOCK === '1') return true
   try {
-    return sessionStorage.getItem('nn.mock') === '1'
+    return sessionStorage.getItem(mockKey) === '1'
   } catch {
     return false
   }
 }
 
-export const isMock = useMock()
+export const isMock = mockEnabled()
 
 export const api: Api = isMock ? mockApi : realApi
