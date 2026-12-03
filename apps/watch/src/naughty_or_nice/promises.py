@@ -275,7 +275,8 @@ async def check(db: Database, client, model: str, keenable, company_id: str, *, 
             continue
         status, evidence = decide(p, verdict, sources)
         etype, label, template = EVENT[status]
-        when = (evidence[0]["date"] or now_iso()[:10]) if status == "kept" else (p["last_seen"][:10] if status == "dropped" else p["deadline"])
+        dated = sorted(e["date"] for e in evidence if e.get("date"))
+        when = (dated[0] if dated else p["deadline"]) if status == "kept" else (p["last_seen"][:10] if status == "dropped" else p["deadline"])
         with db.tx() as conn:
             conn.execute("UPDATE promises SET status = ?, reason = ?, evidence_json = ?, checked_at = ? WHERE id = ?",
                          (status, verdict.get("reason"), dumps(evidence), now_iso(), p["id"]))
