@@ -273,7 +273,9 @@ async def check_deck(scan_id: str, pdf: bytes, raw: str) -> dict:
         raise RuntimeError("could not read the deck")
     deck = resp.parsed_output
     emit(scan_id, {"type": "stage", "stage": "discover"})
-    company_id = await asyncio.to_thread(ensure_company, raw, deck.company)
+    if not raw.strip() and not deck.company.strip():
+        raise RuntimeError("the deck does not name the company")
+    company_id = await asyncio.to_thread(ensure_company, raw or deck.company, deck.company)
     view = _view(company_id)
     company = view["company"]["name"]
     url = next((p["url"] for p in view["pages"] if p["kind"] == "homepage"), "")
@@ -365,12 +367,14 @@ def start_scan():
     request.max_content_length = MAX_PDF + 128 * 1024
     deck = request.files.get("deck")
     url = (request.form.get("url") or "").strip()
-    if not url:
-        return jsonify({"error": "bad_request", "message": "Give a company name or website."}), 400
-    try:
-        url, host = company_input(url)
-    except ValueError as exc:
-        return jsonify({"error": "bad_request", "message": str(exc)}), 400
+    if not url and deck is None:
+        return jsonify({"error": "bad_request", "message": "Give a company name or website, or upload a deck."}), 400
+    host = None
+    if url:  # with a deck and no name, the company is taken from the deck itself
+        try:
+            url, host = company_input(url)
+        except ValueError as exc:
+            return jsonify({"error": "bad_request", "message": str(exc)}), 400
     pdf = deck.read(MAX_PDF + 1) if deck is not None else None
     if pdf is not None and (len(pdf) > MAX_PDF or not pdf.startswith(b"%PDF-")):
         return jsonify({"error": "bad_request", "message": "the deck must be a PDF up to 23 MB"}), 400

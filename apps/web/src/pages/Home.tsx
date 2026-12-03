@@ -76,17 +76,19 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
 
   const site = live ? url.trim() : normaliseUrl(url)
   // The website is enough: without a deck Elfred checks the site's own claims and history.
-  const ready = !!site && !busy
+  // A deck alone is enough too: the engine reads the company name from the deck.
+  const deckOnly = live && !!file && !url.trim()
+  const ready = (!!site || deckOnly) && !busy
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (!site || busy) return
+    if ((!site && !deckOnly) || busy) return
     const startedAt = Date.now()
     const website = !file && live
     setPending({ website, startedAt })
     setError(null)
     try {
-      const res = await api.startScan(file, site)
+      const res = await api.startScan(file, site ?? '')
       if ('error' in res) {
         onNeedCredits()
         return
@@ -142,8 +144,10 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
                 </button>
                 <p className="field-hint">
                   {error ??
-                    (!site
-                      ? live ? 'Enter a company name or website to start' : 'Add the company’s website to start'
+                    (deckOnly
+                      ? 'Company taken from the deck · uses 1 report credit'
+                      : !site
+                      ? live ? 'Upload a deck or enter a company name or website to start' : 'Add the company’s website to start'
                       : file ? 'Uses 1 report credit' : 'Website-only check · uses 1 report credit')}
                 </p>
               </div>
@@ -203,7 +207,6 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
             ['reports50', 'Change Report pack L', '€20', 'One-time purchase of 50 Change Reports.'],
             ['watchlist', 'Watch', '€9 / month', 'Watch 25 pages with change alerts and 10 Change Reports each month.'],
             [null, 'Pro', '€49 / month', 'Planned. Monitor 100 pages with 100 Change Reports each month, team API access and timeline export.'],
-            [null, 'Nice badge', '€19 / month per site', 'Planned. A verified badge showing how long a site has gone without silent price changes.'],
           ] as const).map(([product, name, price, description]) => (
             <article key={name} className="plan">
               <div className="plan-body">
