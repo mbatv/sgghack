@@ -39,6 +39,8 @@ class Settings:
     backfill_from: str = field(default_factory=lambda: _env("BACKFILL_FROM", "2025-01-01T00:00:00Z"))
     receipts_per_pack: int = field(default_factory=lambda: int(_env("RECEIPTS_PER_PACK", "10")))
     watchlist_limit: int = field(default_factory=lambda: int(_env("WATCHLIST_LIMIT", "25")))
+    # New companies cost Keenable and Anthropic calls; anonymous browsers can't be trusted to ration them.
+    max_new_companies_per_day: int = field(default_factory=lambda: int(_env("MAX_NEW_COMPANIES_PER_DAY", "20")))
     naughty_window_days: int = field(default_factory=lambda: int(_env("NAUGHTY_WINDOW_DAYS", "90")))
     min_coverage: float = field(default_factory=lambda: float(_env("MIN_COVERAGE", "0.3")))
 

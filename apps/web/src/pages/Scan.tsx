@@ -59,8 +59,8 @@ export function Scan() {
         return
       }
       navigate(`/watch/${r.company.id}`)
-    } catch {
-      setWatchError("Couldn’t add this report’s company. Try again.")
+    } catch (e) {
+      setWatchError(e instanceof Error && e.constructor === Error ? e.message : "Couldn’t add this report’s company. Try again.")
     } finally {
       setWatching(false)
     }

@@ -14,7 +14,7 @@ import json
 import threading
 import time
 import re
-from datetime import datetime
+from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
 from loguru import logger
@@ -43,11 +43,32 @@ def queue_recheck(watch_uuid: str) -> None:
     worker_pool.queue_item_async_safe(update_q, queuedWatchMetaData.PrioritizedItem(priority=1, item={"uuid": watch_uuid}))
 
 
-async def discover(name: str):
+class CompanyNotFound(ValueError):
+    """Search worked and found no website for the name. The only case a paid website check is refunded."""
+
+
+class DailyLimit(RuntimeError):
+    """Today's budget of new companies is used up."""
+
+
+async def discover(name: str, *, strict: bool = False):
     from .discovery import Discoverer, claude_chooser
 
     r = rt()
-    return await Discoverer(r.keenable, r.tm, chooser=claude_chooser, since=r.s.backfill_from).discover(name)
+    d = Discoverer(r.keenable, r.tm, chooser=claude_chooser, since=r.s.backfill_from)
+    found = await d.discover(name)
+    if strict and not found.domain and d.search_failed:  # an outage is not "no website"
+        raise RuntimeError("Website search is unavailable right now. Try again shortly.")
+    return found
+
+
+def check_daily_limit() -> None:
+    # shortcut: counted before discovery, so parallel adds can overshoot by a few; use a reservation row if that matters.
+    r = rt()
+    today = datetime.now(UTC).strftime("%Y-%m-%dT00:00:00Z")
+    made = r.db.one("SELECT COUNT(*) n FROM companies WHERE is_test = 0 AND created_at >= ?", (today,))["n"]
+    if made >= r.s.max_new_companies_per_day:
+        raise DailyLimit("Elfred has reached today's limit for new companies. Try again tomorrow.")
 
 
 _company_lock = threading.Lock()
@@ -82,15 +103,17 @@ def ensure_company(raw: str, name_hint: str | None = None) -> str:
                        (domain, f"https://{domain}/", f"https://www.{domain}/", f"https://{domain}", f"https://www.{domain}"))
         if row:
             return row["id"]
+        check_daily_limit()
         discoverer = Discoverer(r.keenable, r.tm, chooser=claude_chooser, since=r.s.backfill_from)
         found = r.run(discoverer.discover_domain(name, domain), timeout=240)
     else:
         row = r.db.one("SELECT id FROM companies WHERE name = ? COLLATE NOCASE", (name,))
         if row:
             return row["id"]
-        found = r.run(discover(name), timeout=240)
+        check_daily_limit()
+        found = r.run(discover(name, strict=True), timeout=240)
         if not found.domain:
-            raise ValueError(f"Could not find a website for {name!r}.")
+            raise CompanyNotFound(f"Could not find a website for {name!r}.")
 
     with _company_lock:
         row = r.db.one("SELECT id FROM companies WHERE domain = ?", (found.domain,))

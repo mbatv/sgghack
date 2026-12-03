@@ -194,7 +194,7 @@ export type WatchProduct = 'watchlist' | 'receipts' | 'reports50'
 export const WATCH_PRODUCTS: Record<WatchProduct, { name: string; price: string; note: string }> = {
   watchlist: { name: 'Watchlist', price: '€9 / month', note: 'Up to 25 companies of your own' },
   reports50: { name: 'Change Report pack L', price: '€20', note: '50 Change Reports' },
-  receipts: { name: 'Change Report pack S', price: '€5', note: '10 receipts' }, // price TBD with the team
+  receipts: { name: 'Change Report pack S', price: '€5', note: '10 Change Reports' },
 }
 
 // Live updates on the Changes screen and the demo flip, over SSE from GET /api/changes/events.
@@ -214,7 +214,9 @@ export type WatchEvent =
 // POST /api/receipts { eventId }     -> Receipt | 402 { error: 'no_credits' } | 404 { error: 'no_snapshot', refunded: true }
 // GET  /api/receipts/:id             -> Receipt
 // POST /api/watchlist { url }        -> { company: Company } (status backfilling) | 402 { error: 'no_plan' }
-// GET  /api/me                       -> { credits: number, watchlist: boolean }  (credits = receipt credits)
+//                                       | 409 { error: 'watchlist_full' } | 429 { error: 'daily_limit' }
+// GET  /api/me                       -> { credits, receiptCredits, liveCredits, watchlist }
+//                                       (credits = deck checks, receiptCredits = receipts: separate balances)
 // POST /api/watch { scanId, settings? }  -> { company: Company } watch the company behind a deck report
 // POST /api/watchlist { url, settings? } (settings optional; DEFAULT_SETTINGS otherwise)
 // PUT  /api/companies/:id/settings WatchSettings -> { company: Company }

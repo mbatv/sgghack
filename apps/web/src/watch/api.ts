@@ -15,7 +15,7 @@ export interface WatchApi {
   watchFromScan(scanId: string, settings?: WatchSettings): Promise<{ company: Company } | { error: 'no_plan' }>
   updateSettings(companyId: string, settings: WatchSettings): Promise<{ company: Company }>
   isWatched(companyId: string): Promise<boolean>
-  me(): Promise<{ credits: number; watchlist: boolean }>
+  me(): Promise<{ credits: number; watchlist: boolean }> // credits = receipt credits
   checkout(product: WatchProduct): Promise<{ checkoutUrl: string }>
   demoShop(): Promise<{ url: string; plans: PricingPlan[] }>
   setDemoPrice(plan: string, price: string): Promise<void>
@@ -325,7 +325,11 @@ const realApi: WatchApi = {
     if (!res.ok) throw new Error(`${res.status}`)
     return res.json() as Promise<{ company: Company }>
   },
-  me: () => get('/api/me'),
+  async me() {
+    // The engine's `credits` are deck checks; the watch pages count receipt credits.
+    const m = await get<{ receiptCredits: number; watchlist: boolean }>('/api/me')
+    return { credits: m.receiptCredits, watchlist: m.watchlist }
+  },
   async checkout(product) {
     const { status, data } = await post<{ checkoutUrl: string }>('/api/checkout', { product: `v2_${product}` })
     if (status !== 200 || !data?.checkoutUrl) throw new Error('Checkout is unavailable')
