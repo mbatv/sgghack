@@ -9,13 +9,27 @@ import './AgentConsole.css'
 // Geometry of the graph, in SVG units. The graph box has the same ratio (480:372), so HTML nodes placed in % line up.
 const W = 480
 const H = 372
-const HUB = { x: 66, y: 186, r: 30 }
+const HUB = { x: 72, y: 186, r: 32 } // the Elfred node
 const NODE_X = 0.4 * W // left edge of the source cards (left: 40%)
 const nodeY = (i: number) => 31 + i * 62
+// Each source leaves from its own point on the circle's right side, so the six edges fan out instead of knotting.
+const PORT_SPREAD = 0.9 // radians, top port to bottom port
 const pathFor = (i: number) => {
+  const a = (i / (SOURCES.length - 1) - 0.5) * PORT_SPREAD
+  const x0 = HUB.x + HUB.r * Math.cos(a)
+  const y0 = HUB.y + HUB.r * Math.sin(a)
   const y = nodeY(i)
-  return `M${HUB.x + HUB.r} ${HUB.y} C ${HUB.x + 90} ${HUB.y}, ${NODE_X - 60} ${y}, ${NODE_X} ${y}`
+  const mid = (x0 + NODE_X) / 2
+  return `M${x0} ${y0} C ${mid} ${y0}, ${mid} ${y}, ${NODE_X} ${y}`
 }
+// The mark inside the node says the verdict: tick verified, cross contradicted, dash unverified.
+const hubMark = (v: ClaimStatus) => {
+  const { x, y } = HUB
+  if (v === 'contradicted') return `M${x - 9} ${y - 9} L${x + 9} ${y + 9} M${x + 9} ${y - 9} L${x - 9} ${y + 9}`
+  if (v === 'unverified') return `M${x - 10} ${y} L${x + 10} ${y}`
+  return `M${x - 11} ${y + 1} L${x - 3} ${y + 9} L${x + 12} ${y - 9}`
+}
+const INPUT_PATH = `M0 ${HUB.y} L${HUB.x - HUB.r} ${HUB.y}`
 
 const TICK = 50
 const HOLD = 3200 // after the verdict, before the next claim
@@ -164,6 +178,14 @@ export function AgentConsole() {
 
         <div className="console-graph">
           <svg viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+            <g className={`edge edge-input${t < 400 ? ' is-active' : ' is-done'}`}>
+              <path d={INPUT_PATH} />
+              {t < 400 && !reduce && (
+                <circle r="4" className="packet">
+                  <animateMotion dur="0.4s" fill="freeze" path={INPUT_PATH} />
+                </circle>
+              )}
+            </g>
             {SOURCES.map((s, i) => {
               const st = nodeState(s.id)
               const f = st === 'done' ? run.runs[s.id].finding : 'none'
@@ -184,17 +206,19 @@ export function AgentConsole() {
                 </g>
               )
             })}
-            <circle cx={HUB.x} cy={HUB.y} r={HUB.r + 10} className={`hub-ring${finished ? '' : ' is-busy'}`} />
-            <circle cx={HUB.x} cy={HUB.y} r={HUB.r} className="hub" />
-            <path
-              d={`M${HUB.x - 13} ${HUB.y + 1} l6 6 11 -14 M${HUB.x - 3} ${HUB.y + 7} l11 -14`}
-              className="hub-mark"
-            />
+            <g className={`hub${finished ? ` is-${run.verdict}` : ' is-busy'}`}>
+              <circle cx={HUB.x} cy={HUB.y} r={HUB.r} className="hub-disc" />
+              {!finished && !reduce && (
+                // the spinner sits on the disc's own edge, so it reads as one circle
+                <circle cx={HUB.x} cy={HUB.y} r={HUB.r} className="hub-arc" pathLength={100} />
+              )}
+              <path d={hubMark(finished ? run.verdict : 'pending')} className="hub-mark" />
+            </g>
           </svg>
 
-          <div className="hub-label" style={{ left: `${(HUB.x / W) * 100}%`, top: `${((HUB.y + HUB.r + 18) / H) * 100}%` }}>
+          <div className="hub-label" style={{ left: `${(HUB.x / W) * 100}%`, top: `${((HUB.y + HUB.r + 12) / H) * 100}%` }}>
             <b>Elfred</b>
-            <span>{finished ? 'decided' : 'reasoning…'}</span>
+            <span>{finished ? 'decided' : SOURCES.some((x) => nodeState(x.id) !== 'done') ? 'querying sources…' : 'weighing evidence…'}</span>
           </div>
 
           {SOURCES.map((s, i) => {

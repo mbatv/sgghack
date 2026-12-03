@@ -232,37 +232,54 @@
   fill: var(--muted);
 }
 
-.hub {
+.hub-disc {
   fill: var(--ink);
+  transition: fill 300ms ease;
 }
 
-.hub-mark {
-  fill: none;
-  stroke: var(--bg);
-  stroke-width: 4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.hub.is-supported .hub-disc {
+  fill: var(--nice);
 }
 
-.hub-ring {
+.hub.is-contradicted .hub-disc {
+  fill: var(--naughty);
+}
+
+.hub.is-unverified .hub-disc {
+  fill: var(--check);
+}
+
+.hub-arc {
   fill: none;
   stroke: var(--accent);
-  stroke-width: 2;
-  stroke-dasharray: 4 7;
-  opacity: 0.25;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 22 78;
   transform-box: fill-box;
   transform-origin: center;
+  animation: hub-spin 1.1s linear infinite;
 }
 
-.hub-ring.is-busy {
-  opacity: 1;
-  animation: hub-spin 2.4s linear infinite;
+[data-skin='plain'] .hub-arc {
+  stroke: var(--muted);
 }
 
 @keyframes hub-spin {
   to {
     transform: rotate(360deg);
   }
+}
+
+.hub-mark {
+  fill: none;
+  stroke: var(--bg);
+  stroke-width: 4.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.edge-input path {
+  stroke-dasharray: none;
 }
 
 .hub-label {
@@ -504,7 +521,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .edge.is-active path,
-  .hub-ring.is-busy,
+  .hub-arc,
   .console-dot.is-live,
   .log-cursor,
   .log-line,
