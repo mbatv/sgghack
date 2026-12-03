@@ -103,4 +103,7 @@ export const PRODUCTS: Record<Product, { name: string; priceEur: number; credits
 // POST /api/live/:room/transcript    { text } -> 202; extract claims from the sentence, verify each one
 // GET  /api/live/:room/events        SSE stream of LiveEvent; replays the last 10 events on connect.
 //                                    No auth: the glasses page only knows the room. Room 'demo' always exists.
+//                                    Must send CORS (Access-Control-Allow-Origin: *): the lens is served from another origin.
+//                                    Send an SSE comment (": ping") every ~15s so proxies keep idle streams open.
+// GET  /api/live/:room/recent        -> LiveEvent[] (last 10). Fallback the lens polls only if SSE fails on the glasses.
 // GET  /api/me also returns { liveCredits }
