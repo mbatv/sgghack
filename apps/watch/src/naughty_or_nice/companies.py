@@ -92,7 +92,8 @@ def add_company(name: str, urls: dict[str, str], *, is_test: bool = False, domai
 async def onboard(company_id: str) -> None:
     r = rt()
     pages = r.db.all("SELECT * FROM pages WHERE company_id = ?", (company_id,))
-    for p in pages:
+
+    async def one(p):
         try:
             await backfill_page(r.db, r.tm, p["id"], r.s.backfill_from)
             seed_watch_history(p["watch_uuid"], p["url"])
@@ -104,6 +105,8 @@ async def onboard(company_id: str) -> None:
             watch.commit()
             queue_recheck(p["watch_uuid"])
         await ensure_monitor(p["id"])
+
+    await asyncio.gather(*(one(p) for p in pages))
     await asyncio.gather(*(analyse_page(r.db, r.extractor, p["id"]) for p in pages), return_exceptions=True)
     await refresh_promises(company_id)
     refresh_status(company_id)

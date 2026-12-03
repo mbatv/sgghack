@@ -141,19 +141,22 @@ class Discoverer:
         home_counts = await asyncio.gather(*(self._history(h + "/") for h in hosts))
         base = hosts[max(range(2), key=lambda i: home_counts[i])]
         pages: dict[str, str] = {"homepage": base + "/"}
-        for kind, paths in PATHS.items():
+        async def one_kind(kind, paths):
             urls = [base + p for p in paths]
             counts = await asyncio.gather(*(self._history(u) for u in urls))
             best = max(range(len(urls)), key=lambda i: counts[i])
             if counts[best] > 0:
-                pages[kind] = urls[best]
-                continue
+                return kind, urls[best], None
             hits = await self._search(SITE_QUERIES[kind], site=domain, max_results=8)
             match = next((u for u, _ in hits if registrable(urlparse(u).netloc) == domain
                           and re.search(SITE_PATTERNS[kind], urlparse(u).path)), None)
-            if match:
-                pages[kind] = match
-                notes.append(f"{kind}: no history at the usual paths; found {match} by site search")
+            return kind, match, (f"{kind}: no history at the usual paths; found {match} by site search" if match else None)
+
+        for kind, url, note in await asyncio.gather(*(one_kind(k, p) for k, p in PATHS.items())):
+            if url:
+                pages[kind] = url
+            if note:
+                notes.append(note)
         if "customers" not in pages:
             pages["customers"] = pages["homepage"]  # logo walls usually live on the homepage
         return base, pages
@@ -168,11 +171,16 @@ class Discoverer:
                 canon = f"https://www.linkedin.com/company/{m.group(1)}/"
                 if canon not in seen:
                     seen.append(canon)
-        for url in seen[:5]:
+        async def read(url):
             try:
-                r = await self.k.fetch(url, max_age_hours=72)
+                return await self.k.fetch(url, max_age_hours=72)
             except Exception as exc:
                 logger.info(f"linkedin fetch {url}: {exc}")
+                return None
+
+        reads = await asyncio.gather(*(read(u) for u in seen[:5]))  # in search order; the first match still wins
+        for url, r in zip(seen[:5], reads):
+            if r is None:
                 continue
             page = r.results[0] if r.results else None
             text = getattr(page, "content", None) or ""

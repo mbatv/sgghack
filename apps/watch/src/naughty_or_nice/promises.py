@@ -28,6 +28,7 @@ from .textmatch import name_key, quote_on_page
 PROMISE_PAGES = ("homepage", "news", "linkedin")
 SOFT_DAYS = 180
 RECHECK_DAYS = 7
+CHECK_CONCURRENCY = 4
 JUDGE_SCHEMA = {
     "type": "object",
     "properties": {
@@ -87,41 +88,42 @@ async def find_past_statements(db: Database, tm, company_id: str, *, since: str 
     while d < today - timedelta(days=60) and len(dates) < 6:
         dates.append(d + timedelta(days=60))
         d += timedelta(days=120)
-    found: dict[str, str] = {}
-    for when in dates:
+    async def search(when, q):
         as_of = f"{when.isoformat()}T00:00:00Z"
-        for q in PAST_QUERIES:
-            try:
-                data = await tm._post("/v1/time-machine/search", {"query": f"{company['name']} {q}", "as_of": as_of,
-                                                                  "include_domains": [company["domain"]], "max_results": 5})
-            except Exception as exc:
-                logger.info(f"time machine search {q!r} @ {as_of}: {exc}")
-                continue
-            for r in data.get("results") or []:
-                url = r.get("url") or ""
-                if url and url.rstrip("/") not in (news["url"].rstrip("/"),) and url not in found:
-                    found[url] = (as_of, r.get("published_at") or "")
-            if len(found) >= max_articles:
-                break
-        if len(found) >= max_articles:
-            break
-    n = 0
-    for url, (as_of, published) in list(found.items())[:max_articles]:
+        try:
+            data = await tm._post("/v1/time-machine/search", {"query": f"{company['name']} {q}", "as_of": as_of,
+                                                              "include_domains": [company["domain"]], "max_results": 5})
+            return as_of, data.get("results") or []
+        except Exception as exc:
+            logger.info(f"time machine search {q!r} @ {as_of}: {exc}")
+            return as_of, []
+
+    found: dict[str, tuple[str, str]] = {}
+    for as_of, results in await asyncio.gather(*(search(w, q) for w in dates for q in PAST_QUERIES)):  # in date order
+        for r in results:
+            url = r.get("url") or ""
+            if url and url.rstrip("/") != news["url"].rstrip("/") and url not in found:
+                found[url] = (as_of, r.get("published_at") or "")
+    from .pipeline import store_snapshot
+
+    async def fetch(url, as_of, published):
         try:
             read = await tm.fetch(url, as_of)
         except Exception as exc:
             logger.info(f"time machine fetch {url}: {exc}")
-            continue
-        if read.status == "ok" and read.content:
-            from .pipeline import store_snapshot
+            return 0
+        if read.status != "ok" or not read.content:
+            return 0
+        sid = store_snapshot(db, read, "time_machine")
+        if not sid:
+            return 0
+        # An article's promise was made when it was published, not when Time Machine captured it.
+        made = published if published and published <= read.acquired_at else ""
+        db.run("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+               (f"article:{company_id}:{sid}", f"{news['id']}|{made}"))
+        return 1
 
-            sid = store_snapshot(db, read, "time_machine")
-            if sid:
-                # An article's promise was made when it was published, not when Time Machine captured it.
-                made = published if published and published <= read.acquired_at else ""
-                db.run("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                       (f"article:{company_id}:{sid}", f"{news['id']}|{made}"))
-                n += 1
+    n = sum(await asyncio.gather(*(fetch(u, a, pub) for u, (a, pub) in list(found.items())[:max_articles])))
     return n
 
 
@@ -138,14 +140,15 @@ async def collect(db: Database, extractor: Extractor, company_id: str) -> int:
                                                      tuple(article_ids))}) if article_ids else []
     news_page = next((p for p in pages if p["kind"] == "news"), pages[0] if pages else None)
     targets = [(p, p["url"]) for p in pages] + ([(news_page, u) for u in article_urls] if news_page else [])
-    for page, url in targets:
+    async def one_target(page, url):
+        nonlocal n
         snaps = [dict(r) for r in db.all("SELECT id, acquired_at, sha256, content FROM snapshots WHERE url = ? AND status = 'ok' ORDER BY acquired_at",
                                          (url,))]
         for sn in snaps:
             if published.get(sn["id"]):
                 sn["acquired_at"] = published[sn["id"]]  # the date the article made its statement
         if not snaps:
-            continue
+            return
         first_by_sha: dict[str, dict] = {}
         for s in snaps:
             first_by_sha.setdefault(s["sha256"], s)
@@ -193,6 +196,8 @@ async def collect(db: Database, extractor: Extractor, company_id: str) -> int:
                  int(soft), first["acquired_at"], first["id"], last["acquired_at"], last["id"], still),
             )
             n += 1
+
+    await asyncio.gather(*(one_target(p, u) for p, u in targets))
     return n
 
 
@@ -202,18 +207,21 @@ async def gather_sources(db: Database, keenable, company: dict, promise: dict) -
         s = db.one("SELECT acquired_at, content FROM snapshots WHERE url = ? AND status = 'ok' ORDER BY acquired_at DESC LIMIT 1", (p["url"],))
         if s and s["acquired_at"] > promise["first_seen"]:
             sources.append({"url": p["url"], "date": s["acquired_at"][:10], "text": s["content"][:15000], "kind": f"{p['kind']} page"})
-    queries = [(f"{company['name']} {promise['what']}", {}),]
+    queries = [(f"{company['name']} {promise['what']}", {"published_after": promise["first_seen"][:19] + "Z"})]
     if company.get("domain"):
         queries.append((promise["what"], {"site": company["domain"]}))
-    for q, kw in queries:
+
+    async def search(q, kw):
         try:
-            r = await keenable.search(q, max_results=6, published_after=promise["first_seen"][:19] + "Z"
-                                      if not kw else None, snippet_max_length=1200, **kw)
-            for x in r.results:
-                if x.snippet:
-                    sources.append({"url": x.url, "date": (x.published_at or "")[:10], "text": f"{x.title}\n{x.snippet}", "kind": "search result"})
+            r = await keenable.search(q, max_results=6, snippet_max_length=1200, **kw)
+            return [{"url": x.url, "date": (x.published_at or "")[:10], "text": f"{x.title}\n{x.snippet}", "kind": "search result"}
+                    for x in r.results if x.snippet]
         except Exception as exc:
             logger.info(f"promise search {q!r}: {exc}")
+            return []
+
+    for found in await asyncio.gather(*(search(q, kw) for q, kw in queries)):
+        sources.extend(found)
     return sources
 
 
@@ -266,13 +274,19 @@ async def check(db: Database, client, model: str, keenable, company_id: str, *, 
     due = [dict(r) for r in db.all(
         "SELECT * FROM promises WHERE company_id = ? AND deadline IS NOT NULL AND deadline < ? AND status IN ('pending','overdue') "
         "AND (checked_at IS NULL OR checked_at < ?)", (company_id, today.isoformat(), stale))]
-    for p in due:
-        try:
-            sources = await gather_sources(db, keenable, company, p)
-            verdict = await judge(client, model, company, p, sources) if sources else {"status": "unclear", "evidence": [], "reason": "no sources"}
-        except Exception as exc:
-            logger.warning(f"promise check failed for {p['id']}: {exc}")
-            continue
+    sem = asyncio.Semaphore(CHECK_CONCURRENCY)
+
+    async def one(p):
+        async with sem:
+            try:
+                sources = await gather_sources(db, keenable, company, p)
+                verdict = await judge(client, model, company, p, sources) if sources else {"status": "unclear", "evidence": [], "reason": "no sources"}
+            except Exception as exc:
+                logger.warning(f"promise check failed for {p['id']}: {exc}")
+                return
+        record(p, verdict, sources)
+
+    def record(p, verdict, sources):
         status, evidence = decide(p, verdict, sources)
         etype, label, template = EVENT[status]
         dated = sorted(e["date"] for e in evidence if e.get("date"))
@@ -292,4 +306,6 @@ async def check(db: Database, client, model: str, keenable, company_id: str, *, 
                  dumps({"name": p["what"], "quote": p["quote"], "deadline": p["deadline"], "first_seen": p["first_seen"][:10]}),
                  dumps(evidence[0]) if evidence else None, f"promise:{p['id']}:{status}", now_iso()),
             )
+
+    await asyncio.gather(*(one(p) for p in due))
     return len(due)
