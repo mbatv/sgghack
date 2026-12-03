@@ -7,6 +7,7 @@ import { useCredits } from '../credits'
 import { useCopy } from '../copy'
 import { Dropzone } from '../components/Dropzone'
 import { HowItWorks } from '../components/HowItWorks'
+import { AgentConsole } from '../components/AgentConsole'
 import { PlanTiles } from '../components/PlanTiles'
 import './Home.css'
 
@@ -81,43 +82,50 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
     <main className="home">
       <section className="hero wrap">
         <motion.h1 className="hero-title display" variants={rise} initial="hidden" animate="show" custom={0}>
-          Due diligence on any pitch deck, in minutes
+          Due diligence in minutes
         </motion.h1>
-        <motion.div className="hero-sub" variants={rise} initial="hidden" animate="show" custom={1}>
-          <p>
-            Upload the deck and the company’s website. We check every claim against the open web, the
-            company’s own site history and its closest competitors, and show the source for each finding.
-          </p>
-          {copy.aside && <p className="hero-aside">{copy.aside}</p>}
-        </motion.div>
+        <div className="hero-split">
+          <div className="hero-left">
+            <motion.div className="hero-sub" variants={rise} initial="hidden" animate="show" custom={1}>
+              <p>
+                Elfred checks every claim in a deck against the web, the company’s own site history and its
+                competitors, with a source for each finding.
+              </p>
+              {copy.aside && <p className="hero-aside">{copy.aside}</p>}
+            </motion.div>
 
-        <motion.form className="scan-form" onSubmit={submit} variants={rise} initial="hidden" animate="show" custom={2}>
-          <Dropzone file={file} onFile={setFile} />
-          <div className="url-field">
-            <label className="visually-hidden" htmlFor="company-url">
-              Company website
-            </label>
-            <input
-              id="company-url"
-              type="text"
-              inputMode="url"
-              autoComplete="url"
-              placeholder="company.com"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              aria-describedby="url-hint"
-            />
-            <p id="url-hint" className={`field-hint${url && !site ? ' is-error' : ''}`}>
-              {url && !site ? 'That doesn’t look like a website.' : 'Their website, for the history check'}
-            </p>
+            <motion.form className="scan-form" onSubmit={submit} variants={rise} initial="hidden" animate="show" custom={2}>
+              <Dropzone file={file} onFile={setFile} />
+              <div className="url-field">
+                <label className="visually-hidden" htmlFor="company-url">
+                  Company website
+                </label>
+                <input
+                  id="company-url"
+                  type="text"
+                  inputMode="url"
+                  autoComplete="url"
+                  placeholder="company.com"
+                  value={url}
+                  onChange={(e) => setUrl(e.target.value)}
+                  aria-describedby="url-hint"
+                />
+                <p id="url-hint" className={`field-hint${url && !site ? ' is-error' : ''}`}>
+                  {url && !site ? 'That doesn’t look like a website.' : 'Their website, for the history check'}
+                </p>
+              </div>
+              <div className="submit-col">
+                <button className="btn scan-btn" type="submit" disabled={!ready}>
+                  {busy ? copy.scanning : 'Run diligence'} <ArrowRight size={18} aria-hidden="true" />
+                </button>
+                <p className="field-hint">{error ?? 'Uses 1 report credit'}</p>
+              </div>
+            </motion.form>
           </div>
-          <div className="submit-col">
-            <button className="btn scan-btn" type="submit" disabled={!ready}>
-              {busy ? copy.scanning : 'Run diligence'} <ArrowRight size={18} aria-hidden="true" />
-            </button>
-            <p className="field-hint">{error ?? 'Uses 1 report credit'}</p>
-          </div>
-        </motion.form>
+          <motion.div className="hero-right" variants={rise} initial="hidden" animate="show" custom={3}>
+            <AgentConsole />
+          </motion.div>
+        </div>
       </section>
 
       <HowItWorks />

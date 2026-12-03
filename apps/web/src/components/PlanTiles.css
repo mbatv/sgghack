@@ -57,10 +57,7 @@
   list-style: none;
 }
 
-.plan li::before {
-  content: '✓ ';
-  font-weight: 600;
-}
+
 
 .plan-buy {
   display: flex;

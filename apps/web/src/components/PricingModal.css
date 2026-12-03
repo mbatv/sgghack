@@ -15,7 +15,7 @@
   border-radius: 8px;
   background: var(--bg);
   color: var(--ink);
-  box-shadow: 0 24px 80px rgb(0 0 0 / 0.35);
+  box-shadow: 0 24px 80px rgb(0 0 0 / 0.35); /* taste-skill-ignore: a real dialog floats */
   outline: none;
 }
 

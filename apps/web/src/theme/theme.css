@@ -29,7 +29,7 @@
   right: 10%;
   height: 34%;
   border-radius: 50%;
-  background: linear-gradient(90deg, transparent, #3ddc97 30%, #2fb7c9 60%, transparent);
+  background: linear-gradient(90deg, transparent, #3ddc97 30%, #2fb7c9 60%, transparent); /* taste-skill-ignore: the aurora is the one requested exception, xmas dark only */
   animation: aurora-drift 18s ease-in-out infinite alternate;
 }
 
@@ -41,7 +41,7 @@
 .aurora span:last-child {
   top: 26%;
   opacity: 0.55;
-  background: linear-gradient(90deg, transparent, #2fb7c9 25%, #3ddc97 70%, transparent);
+  background: linear-gradient(90deg, transparent, #2fb7c9 25%, #3ddc97 70%, transparent); /* taste-skill-ignore: aurora */
   animation-duration: 24s;
   animation-direction: alternate-reverse;
 }

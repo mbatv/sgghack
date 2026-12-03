@@ -57,11 +57,9 @@
 
 .stage-done {
   color: var(--ink);
+  background: var(--surface-2);
 }
 
-.stage-done::before {
-  content: '✓ ';
-}
 
 .stage-current {
   background: var(--accent);

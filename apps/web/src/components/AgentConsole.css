@@ -1,0 +1,492 @@
+.console {
+  --mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace; /* taste-skill-ignore: tool calls and the trace are literal code */
+  display: grid;
+  border-radius: 8px;
+  background: var(--surface);
+  overflow: hidden;
+  font-size: 13px;
+}
+
+/* Run bar */
+.console-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 12px 10px 16px;
+  background: var(--surface-2);
+}
+
+.console-run {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.console-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--nice);
+}
+
+.console-dot.is-live {
+  background: var(--accent);
+  animation: console-pulse 1s ease-in-out infinite;
+}
+
+@keyframes console-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+.console-stats {
+  display: flex;
+  gap: 14px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.console-stats b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.console-controls {
+  display: flex;
+  gap: 4px;
+}
+
+.console-btn {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  transition: transform 120ms var(--ease-out), background-color 150ms ease;
+}
+
+.console-btn:hover {
+  background: var(--bg);
+}
+
+.console-btn:active {
+  transform: scale(0.92);
+}
+
+/* Body: queue + graph */
+.console-body {
+  display: grid;
+  grid-template-columns: minmax(0, 30%) minmax(0, 70%);
+}
+
+.console-queue {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  margin: 0;
+  padding: 12px;
+  list-style: none;
+}
+
+.queue-item {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  width: 100%;
+  padding: 10px 10px 10px 14px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--bg);
+  text-align: left;
+  overflow: hidden;
+  transition: opacity 200ms ease, transform 120ms var(--ease-out);
+}
+
+.queue-item::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: transparent;
+  transition: background-color 200ms ease;
+}
+
+.queue-item:hover::before {
+  background: var(--muted);
+}
+
+.queue-item:active {
+  transform: scale(0.98);
+}
+
+.queue-item.is-current::before {
+  background: var(--accent);
+}
+
+.queue-item.is-queued {
+  opacity: 0.6;
+}
+
+.queue-meta {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.queue-text {
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.queue-wait {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.queue-item .stamp {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+
+.queue-item .stamp-pending::before {
+  margin-right: 6px;
+}
+
+/* Graph */
+.console-graph {
+  position: relative;
+  aspect-ratio: 480 / 456;
+}
+
+.console-graph svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.edge path {
+  fill: none;
+  stroke: var(--surface-2);
+  stroke-width: 2;
+  transition: stroke 250ms ease;
+}
+
+.edge.is-active path {
+  stroke: var(--accent);
+  stroke-dasharray: 5 6;
+  animation: edge-flow 0.5s linear infinite;
+}
+
+.edge.finding-supports path {
+  stroke: var(--nice);
+}
+
+.edge.finding-contradicts path {
+  stroke: var(--naughty);
+}
+
+.edge.is-done.finding-nothing path {
+  stroke: var(--muted);
+  opacity: 0.45;
+}
+
+.edge.is-hover path {
+  stroke-width: 3.5;
+}
+
+@keyframes edge-flow {
+  to {
+    stroke-dashoffset: -22;
+  }
+}
+
+.packet {
+  fill: var(--accent);
+}
+
+.edge.finding-supports .packet-back {
+  fill: var(--nice);
+}
+
+.edge.finding-contradicts .packet-back {
+  fill: var(--naughty);
+}
+
+.edge.finding-nothing .packet-back {
+  fill: var(--muted);
+}
+
+.hub {
+  fill: var(--ink);
+}
+
+.hub-mark {
+  fill: none;
+  stroke: var(--bg);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hub-ring {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-dasharray: 4 7;
+  opacity: 0.25;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.hub-ring.is-busy {
+  opacity: 1;
+  animation: hub-spin 2.4s linear infinite;
+}
+
+@keyframes hub-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.hub-label {
+  position: absolute;
+  display: grid;
+  justify-items: center;
+  transform: translateX(-50%);
+  line-height: 1.2;
+}
+
+.hub-label span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.node {
+  position: absolute;
+  left: 40%;
+  width: 57%;
+  display: grid;
+  gap: 2px;
+  padding: 7px 10px;
+  border-radius: var(--radius);
+  background: var(--bg);
+  transform: translateY(-50%);
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+  transition: outline-color 200ms ease, opacity 200ms ease;
+}
+
+.node.is-idle {
+  opacity: 0.55;
+}
+
+.node.is-active {
+  outline-color: var(--accent);
+}
+
+.node.is-hover {
+  outline-color: var(--ink);
+}
+
+.node-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.node-head b {
+  font-weight: 600;
+}
+
+.node-state {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.node.is-active .node-state {
+  color: var(--accent);
+}
+
+.node-call {
+  overflow: hidden;
+  color: var(--muted);
+  font-family: var(--mono); /* taste-skill-ignore: literal tool call */
+  font-size: 11.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.node-result {
+  min-height: 1.3em;
+  font-weight: 600;
+  animation: node-result 240ms var(--ease-out);
+}
+
+.node.finding-supports .node-result {
+  color: var(--nice);
+}
+
+.node.finding-contradicts .node-result {
+  color: var(--naughty);
+}
+
+.node.finding-nothing .node-result {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+@keyframes node-result {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+.verdict-strip {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 36%;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 12px;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 250ms ease, transform 250ms var(--ease-out);
+}
+
+.verdict-strip.is-shown {
+  opacity: 1;
+  transform: none;
+}
+
+/* Trace */
+.console-log {
+  height: 136px;
+  margin: 0;
+  padding: 12px 16px;
+  overflow: hidden;
+  background: var(--bg);
+  font-family: var(--mono); /* taste-skill-ignore: literal agent trace */
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.log-line {
+  display: block;
+  animation: node-result 200ms var(--ease-out);
+}
+
+.log-result.log-supports {
+  color: var(--nice);
+}
+
+.log-result.log-contradicts {
+  color: var(--naughty);
+}
+
+.log-verdict {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.log-verdict.log-contradicted {
+  color: var(--naughty);
+}
+
+.log-verdict.log-supported {
+  color: var(--nice);
+}
+
+.log-verdict.log-unverified {
+  color: var(--check);
+}
+
+.log-line.is-hover {
+  background: var(--surface);
+}
+
+.log-cursor {
+  animation: console-pulse 0.9s steps(1) infinite;
+}
+
+/* Narrow: queue across the top, sources as a list, no graph lines. */
+@media (max-width: 760px) {
+  .console-stats span:not(:last-child) {
+    display: none;
+  }
+
+  .console-body {
+    grid-template-columns: 1fr;
+  }
+
+  .console-queue {
+    grid-auto-flow: column;
+    grid-auto-columns: 72%;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+  }
+
+  .queue-item {
+    scroll-snap-align: start;
+    height: 100%;
+  }
+
+  .console-graph {
+    aspect-ratio: auto;
+    display: grid;
+    gap: 4px;
+    padding: 0 12px 12px;
+  }
+
+  .console-graph svg,
+  .hub-label {
+    display: none;
+  }
+
+  .node,
+  .verdict-strip {
+    position: static;
+    width: auto;
+    max-width: none;
+    transform: none;
+  }
+
+  .verdict-strip {
+    order: 10;
+    margin-top: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .edge.is-active path,
+  .hub-ring.is-busy,
+  .console-dot.is-live,
+  .log-cursor,
+  .log-line,
+  .node-result {
+    animation: none;
+  }
+}
