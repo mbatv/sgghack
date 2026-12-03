@@ -6,10 +6,8 @@ export type Theme = 'light' | 'dark'
 interface ThemeState {
   skin: Skin
   theme: Theme
-  festive: boolean
   toggleSkin: () => void
   toggleTheme: () => void
-  setFestive: (on: boolean) => void
 }
 
 const ThemeContext = createContext<ThemeState | null>(null)
@@ -27,15 +25,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const root = document.documentElement
   const [skin, setSkin] = useState<Skin>(root.dataset.skin === 'plain' ? 'plain' : 'xmas')
   const [theme, setTheme] = useState<Theme>(root.dataset.theme === 'light' ? 'light' : 'dark')
-  // The /christmas page: Christmas night at full volume while it's open, without touching the saved choice.
-  const [festive, setFestive] = useState(false)
 
   useEffect(() => {
-    root.dataset.skin = festive ? 'xmas' : skin
-    root.dataset.theme = festive ? 'dark' : theme
-    if (festive) root.dataset.festive = ''
-    else delete root.dataset.festive
-  }, [root, skin, theme, festive])
+    root.dataset.skin = skin
+    root.dataset.theme = theme
+  }, [root, skin, theme])
 
   const toggleSkin = useCallback(() => {
     setSkin((s) => {
@@ -53,20 +47,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     })
   }, [])
 
-  return (
-    <ThemeContext.Provider
-      value={{
-        skin: festive ? 'xmas' : skin,
-        theme: festive ? 'dark' : theme,
-        festive,
-        toggleSkin,
-        toggleTheme,
-        setFestive,
-      }}
-    >
-      {children}
-    </ThemeContext.Provider>
-  )
+  return <ThemeContext.Provider value={{ skin, theme, toggleSkin, toggleTheme }}>{children}</ThemeContext.Provider>
 }
 
 export function useTheme(): ThemeState {

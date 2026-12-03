@@ -19,7 +19,7 @@ export interface Api {
 
 const USER_KEY = 'nn.userId'
 
-export function userId(): string {
+function userId(): string {
   try {
     let id = localStorage.getItem(USER_KEY)
     if (!id) {
@@ -143,6 +143,4 @@ function useMock(): boolean {
   }
 }
 
-export const isMock = useMock()
-
-export const api: Api = isMock ? mockApi : realApi
+export const api: Api = useMock() ? mockApi : realApi

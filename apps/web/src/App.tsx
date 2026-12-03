@@ -10,12 +10,6 @@ import { Scan } from './pages/Scan'
 import { Success } from './pages/Success'
 import { Live } from './pages/Live'
 import { PricingModal } from './components/PricingModal'
-import { ListPage } from './watch/pages/ListPage'
-import { Changes } from './watch/pages/Changes'
-import { CompanyPage } from './watch/pages/CompanyPage'
-import { ReceiptPage } from './watch/pages/ReceiptPage'
-import { AddCompany } from './watch/pages/AddCompany'
-import { DemoShop } from './watch/pages/DemoShop'
 
 function Shell() {
   const { skin, theme } = useTheme()
@@ -26,16 +20,9 @@ function Shell() {
     <>
       {skin === 'xmas' && theme === 'dark' && <Aurora />}
       {skin === 'xmas' && <Snowfall key={theme} />}
-      <TopBar />
+      <TopBar onBuy={() => setPricing({ open: true })} />
       <Routes>
-        <Route path="/" element={<ListPage />} />
-        <Route path="/changes" element={<Changes />} />
-        <Route path="/company/:id" element={<CompanyPage />} />
-        <Route path="/receipt/:id" element={<ReceiptPage />} />
-        <Route path="/add" element={<AddCompany />} />
-        <Route path="/shop" element={<DemoShop />} />
-        {/* Earlier deck-diligence product, kept reachable */}
-        <Route path="/deck" element={<Home onNeedCredits={() => setPricing({ open: true, reason: 'You’re out of reports. Pick a pack to run this one.' })} />} />
+        <Route path="/" element={<Home onNeedCredits={() => setPricing({ open: true, reason: 'You’re out of reports. Pick a pack to run this one.' })} />} />
         <Route path="/scan/:id" element={<Scan />} />
         <Route path="/success" element={<Success />} />
         <Route
