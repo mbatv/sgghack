@@ -58,8 +58,9 @@ export interface Scan {
   comparables?: Comparable[]
   verdict?: Verdict
   startedAt?: string
+  companyId?: string // the watch engine's company: a website check renders its Naughty or Nice verdict
   website?: {
-    stage: 'live' | 'archive'
+    stage: 'live' | 'archive' | 'analyse' | 'promises' | 'verdict'
     live: { url: string; sourceUrl?: string; status: 'ok' | 'partial' | 'failed'; quotes: string[] }[]
     history: { url: string; status: 'ok' | 'empty' | 'failed'; dates: string[] }[]
   }

@@ -68,8 +68,12 @@ def company_input(raw: str) -> tuple[str, str | None]:
     return raw, host.removeprefix("www.")
 
 
-def ensure_company(raw: str, name_hint: str | None = None) -> str:
-    """Resolve the same company and start the same onboarding for watchlist and deck checks."""
+def ensure_company(raw: str, name_hint: str | None = None, *, monitor: bool = True) -> str:
+    """Resolve the same company and start the same onboarding for watchlist and deck checks.
+
+    monitor=False (one-off website checks) reads the history and runs the full analysis but starts no paid
+    Keenable monitors and leaves the changedetection watches paused; start_monitoring() turns them on later.
+    """
     from .discovery import Discoverer, claude_chooser
 
     started = time.monotonic()
@@ -100,7 +104,7 @@ def ensure_company(raw: str, name_hint: str | None = None) -> str:
         if r.db.one("SELECT id FROM companies WHERE id = ?", (cid,)):
             cid += "-" + hashlib.sha256(found.domain.encode()).hexdigest()[:12]
         return add_company(name, found.pages, domain=found.domain,
-                           discovery=json.dumps(found.as_dict()), company_id=cid, started=started)
+                           discovery=json.dumps(found.as_dict()), company_id=cid, started=started, monitor=monitor)
 
 
 async def wait_for_onboarding(company_id: str, timeout: float = 180) -> None:
@@ -129,7 +133,8 @@ def add_company_by_name(name: str) -> tuple[str, dict]:
 
 
 def add_company(name: str, urls: dict[str, str], *, is_test: bool = False, domain: str | None = None,
-                discovery: str | None = None, company_id: str | None = None, started: float | None = None) -> str:
+                discovery: str | None = None, company_id: str | None = None, started: float | None = None,
+                monitor: bool = True) -> str:
     """Creates the company and its watches (paused) and starts the backfill in the background."""
     r = rt()
     ds = r.datastore
@@ -154,7 +159,7 @@ def add_company(name: str, urls: dict[str, str], *, is_test: bool = False, domai
         })
         r.db.run("INSERT INTO pages (company_id, kind, url, watch_uuid) VALUES (?, ?, ?, ?)", (company_id, kind, url, watch_uuid))
     r.onboarding_stage[company_id] = "archive"
-    future = r.submit(onboard(company_id, started if started is not None else time.monotonic()))
+    future = r.submit(onboard(company_id, started if started is not None else time.monotonic(), monitor=monitor))
     r.onboarding[company_id] = future
 
     def clear_progress(_):
@@ -165,7 +170,7 @@ def add_company(name: str, urls: dict[str, str], *, is_test: bool = False, domai
     return company_id
 
 
-async def onboard(company_id: str, started: float) -> None:
+async def onboard(company_id: str, started: float, *, monitor: bool = True) -> None:
     r = rt()
     pages = r.db.all("SELECT * FROM pages WHERE company_id = ?", (company_id,))
 
@@ -175,22 +180,36 @@ async def onboard(company_id: str, started: float) -> None:
             seed_watch_history(p["watch_uuid"], p["url"])
         except Exception:
             logger.exception(f"backfill failed for {p['url']}")
-        watch = r.datastore.data["watching"].get(p["watch_uuid"])
-        if watch is not None:
-            watch.unpause()
-            watch.commit()
-            queue_recheck(p["watch_uuid"])
+        if monitor:
+            _start_watch(p["watch_uuid"])
     await asyncio.gather(*(one(p) for p in pages))
     r.onboarding_stage[company_id] = "analyse"
     await asyncio.gather(
         *(analyse_page(r.db, r.extractor, p["id"]) for p in pages),
-        *(ensure_monitor(p["id"]) for p in pages),
+        *((ensure_monitor(p["id"]) for p in pages) if monitor else ()),
         return_exceptions=True,
     )
     r.onboarding_stage[company_id] = "promises"
     await refresh_promises(company_id)
     refresh_status(company_id)
     logger.info("Company check finished: company_id={} duration_seconds={:.3f}", company_id, time.monotonic() - started)
+
+
+def _start_watch(watch_uuid: str) -> None:
+    watch = rt().datastore.data["watching"].get(watch_uuid)
+    if watch is not None and watch.get("paused"):
+        watch.unpause()
+        watch.commit()
+        queue_recheck(watch_uuid)
+
+
+async def start_monitoring(company_id: str) -> None:
+    """Turns on watching for a company first read by a one-off website check. Idempotent."""
+    r = rt()
+    pages = r.db.all("SELECT * FROM pages WHERE company_id = ?", (company_id,))
+    for p in pages:
+        _start_watch(p["watch_uuid"])
+    await asyncio.gather(*(ensure_monitor(p["id"]) for p in pages), return_exceptions=True)
 
 
 async def refresh_promises(company_id: str, *, find_history: bool = True) -> None:

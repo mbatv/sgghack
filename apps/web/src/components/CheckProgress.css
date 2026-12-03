@@ -30,12 +30,6 @@
   font-size: .9rem;
 }
 
-.check-progress-spinner {
-  flex: none;
-  margin-top: .15rem;
-  color: var(--accent);
-  animation: check-progress-spin 1.3s linear infinite;
-}
 
 .check-progress-time {
   font-size: .8rem;
@@ -81,10 +75,90 @@
   color: var(--accent);
 }
 
-@keyframes check-progress-spin {
-  to { transform: rotate(360deg); }
+.check-progress-steps li.is-done {
+  color: var(--muted);
+}
+
+/* ---- candy-cane track with Santa's sleigh riding along it ---- */
+.sleigh-track {
+  --stripes: var(--candy, repeating-linear-gradient(-45deg, var(--accent) 0 9px, var(--surface-2) 9px 18px));
+  position: relative;
+  margin: 2.6rem 2.2rem .4rem 0;
+  height: 18px;
+}
+
+.sleigh-rail {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-2);
+  box-shadow: inset 0 2px 4px rgb(0 0 0 / .25);
+}
+
+.sleigh-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--stripes);
+  background-size: 25.5px 25.5px;
+  box-shadow: inset 0 -3px 0 rgb(0 0 0 / .12), inset 0 3px 0 rgb(255 255 255 / .35);
+  transition: width .6s var(--ease-out);
+  animation: candy-roll 1.1s linear infinite;
+}
+
+.sleigh-rider {
+  position: absolute;
+  bottom: 6px;
+  width: 0;
+  transition: left .6s var(--ease-out);
+}
+
+.sleigh-svg {
+  position: absolute;
+  bottom: 0;
+  left: -92px;
+  width: 104px;
+  height: auto;
+  filter: drop-shadow(0 3px 2px rgb(0 0 0 / .35));
+  animation: sleigh-bob 1.4s ease-in-out infinite;
+}
+
+.sleigh-sparkles {
+  position: absolute;
+  bottom: 4px;
+  right: 88px;
+  width: 46px;
+  height: 14px;
+  background:
+    radial-gradient(circle, var(--gold, #f5c451) 0 1.5px, transparent 2px) 0 2px / 11px 7px,
+    radial-gradient(circle, #fff 0 1.2px, transparent 1.7px) 5px 6px / 13px 8px;
+  opacity: .8;
+  mask-image: linear-gradient(90deg, transparent, #000);
+  animation: sleigh-sparkle .9s linear infinite;
+}
+
+.sleigh-goal {
+  position: absolute;
+  right: -2rem;
+  top: 50%;
+  translate: 0 -50%;
+  color: var(--gold, var(--check));
+}
+
+@keyframes candy-roll {
+  to { background-position: 25.5px 0; }
+}
+
+@keyframes sleigh-bob {
+  0%, 100% { transform: translateY(0) rotate(-1deg); }
+  50% { transform: translateY(-4px) rotate(1.5deg); }
+}
+
+@keyframes sleigh-sparkle {
+  to { background-position: -11px 2px, -8px 6px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .check-progress-spinner { animation: none; }
+  .sleigh-fill, .sleigh-svg, .sleigh-sparkles { animation: none; }
+  .sleigh-fill, .sleigh-rider { transition: none; }
 }

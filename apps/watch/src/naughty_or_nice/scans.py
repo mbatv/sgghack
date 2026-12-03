@@ -304,11 +304,45 @@ async def check_deck(scan_id: str, pdf: bytes, raw: str) -> dict:
 
 # ---- endpoints ------------------------------------------------------------------------------------------
 
+WEBSITE_ANALYSIS_TIMEOUT = 480
+
+
+async def website_verdict(scan_id: str, company: asyncio.Task) -> None:
+    """The watchlist's analysis for a one-off website check: changes, pledges and the Naughty or Nice verdict."""
+    try:
+        company_id = await company
+    except Exception:
+        logger.exception(f"website scan {scan_id}: company lookup failed")
+        return
+    rt().db.run("UPDATE scans SET company_id = ? WHERE id = ?", (company_id, scan_id))
+    emit(scan_id, {"type": "website_company", "companyId": company_id})
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + WEBSITE_ANALYSIS_TIMEOUT
+    last = None
+    while loop.time() < deadline:
+        future = rt().onboarding.get(company_id)
+        if future is None or future.done():
+            break
+        stage = rt().onboarding_stage.get(company_id)
+        if stage in ("analyse", "promises") and stage != last:
+            emit(scan_id, {"type": "website_stage", "stage": stage})
+            last = stage
+        await asyncio.sleep(1)
+    emit(scan_id, {"type": "website_stage", "stage": "verdict"})
+
+
 async def run_website_scan(scan_id: str, raw: str, host: str | None) -> None:
     started = time.monotonic()
     try:
         async with asyncio.timeout(SCAN_TIMEOUT):
-            await check_website(raw, host, lambda event: emit(scan_id, event))
+            # The company's full history check runs alongside the live read, without paid monitoring.
+            company = asyncio.create_task(asyncio.to_thread(ensure_company, raw, None, monitor=False))
+            try:
+                await check_website(raw, host, lambda event: emit(scan_id, event))
+            except BaseException:
+                company.cancel()
+                raise
+            await website_verdict(scan_id, company)
         finish_scan(scan_id, {"type": "website_complete"})
         logger.info("Website check finished: scan_id={} duration_seconds={:.3f}", scan_id, time.monotonic() - started)
     except Exception:
@@ -397,6 +431,8 @@ def get_scan(scan_id):
             scan["website"]["live"].append(e)
         elif t == "website_history":
             scan["website"]["history"].append(e)
+        elif t == "website_company":
+            scan["companyId"] = e["companyId"]
         elif t == "claim":
             claims[e["claim"]["id"]] = e["claim"]
         elif t == "history":

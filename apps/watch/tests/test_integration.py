@@ -451,3 +451,7 @@ def test_unseen_website_is_a_one_off_report_without_a_watchlist(stack, monkeypat
     after = c.get("/api/me", headers=browser).get_json()
     assert after["credits"] == 0 and not after["watchlist"]
     assert stack.r.db.one("SELECT 1 FROM web_watch WHERE uid = ?", (browser["x-user-id"],)) is None
+    # The report carries the watchlist's verdict for the company, but a one-off check starts no paid monitoring.
+    company_id = report["companyId"]
+    assert c.get(f"/api/companies/{company_id}").get_json()["company"]["verdict"]["status"] in ("nice", "naughty", "check_twice")
+    assert stack.r.db.all("SELECT 1 FROM pages WHERE company_id = ? AND monitor_id IS NOT NULL", (company_id,)) == []

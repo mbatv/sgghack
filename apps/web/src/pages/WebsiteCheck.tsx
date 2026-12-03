@@ -1,13 +1,56 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import type { Scan } from '@sgg/shared'
+import type { ChangeEvent, Company, Scan } from '@sgg/shared'
 import { api } from '../api/client'
 import { WEBSITE_REPORT_STEPS } from '../api/checkSteps'
 import { CheckProgress } from '../components/CheckProgress'
 import { useCredits } from '../credits'
 import { safeHref } from '../safeHref'
 import { watchApi } from '../watch/api'
+import { VerdictReport } from '../watch/components/VerdictReport'
+import '../watch/components/watch.css'
+import '../watch/pages/watch-pages.css'
 import './Scan.css'
+
+// The live read is page text: drop markdown links, emphasis, headings and table pipes so quotes read cleanly.
+function cleanQuote(text: string): string {
+  const cells = text.trim().startsWith('|')
+    ? text.split('|').map((c) => c.trim()).filter((c) => c && !/^:?-{2,}:?$/.test(c))
+    : null
+  const flat = cells ? cells.join(' · ') : text
+  return flat
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/(\*\*|__|\*|`)(.+?)\1/g, '$2')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function useCompany(id: string | undefined) {
+  const [state, setState] = useState<{ company: Company; events: ChangeEvent[] } | null>(null)
+  useEffect(() => {
+    if (!id) return
+    let stopped = false
+    let timer: number
+    const load = async () => {
+      try {
+        const r = await watchApi.company(id)
+        if (stopped) return
+        setState(r)
+        if (r.company.status.kind === 'backfilling') timer = window.setTimeout(load, 3000)
+      } catch {
+        if (!stopped) timer = window.setTimeout(load, 4000)
+      }
+    }
+    void load()
+    return () => {
+      stopped = true
+      window.clearTimeout(timer)
+    }
+  }, [id])
+  return state
+}
 
 export function WebsiteCheck() {
   const { id = '' } = useParams()
@@ -81,13 +124,46 @@ function WebsiteCheckReport({ id }: { id: string }) {
   const live = report?.website?.live ?? []
   const history = report?.website?.history ?? []
   const running = !loadingError && (!report || report.status === 'running')
+  const verdict = useCompany(report?.status === 'done' ? report.companyId : undefined)
+  const quotes = live
+    .map((page) => ({ ...page, quotes: [...new Set(page.quotes.map(cleanQuote).filter((q) => q.length > 2))] }))
+    .filter((page) => page.quotes.length)
+
+  const siteToday = (
+    <section className="history site-today" aria-labelledby="today-title">
+      <h2 id="today-title" className="panel-title">What the site says today</h2>
+      {verdict?.company.facts.positioning && <blockquote className="watch-quote">{verdict.company.facts.positioning}</blockquote>}
+      {verdict?.company.facts.pricing && (
+        <table className="watch-plans">
+          <caption className="visually-hidden">Current pricing</caption>
+          <tbody>
+            {verdict.company.facts.pricing.map((p) => (
+              <tr key={p.name}><th scope="row">{p.name}</th><td className="num">{p.price}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {verdict?.company.facts.customers && (
+        <p className="watch-plan-sub">
+          {verdict.company.facts.customers.length} customer logos: {verdict.company.facts.customers.slice(0, 6).join(', ')}
+          {verdict.company.facts.customers.length > 6 ? '…' : ''}
+        </p>
+      )}
+      {quotes.map((page) => (
+        <div key={page.url}>
+          <h3><a href={safeHref(page.sourceUrl ?? page.url)} target="_blank" rel="noreferrer">{new URL(page.url).pathname === '/' ? 'Homepage' : new URL(page.url).pathname}</a></h3>
+          <ul>{page.quotes.slice(0, 4).map((q) => <li key={q}>{q}</li>)}</ul>
+        </div>
+      ))}
+    </section>
+  )
 
   return (
     <main className="scan wrap">
       <header className="scan-head">
         <div className="scan-title">
           <Link to="/">New check</Link>
-          <h1>Website diligence</h1>
+          <h1>{verdict ? verdict.company.name : 'Website diligence'}</h1>
           {report && <a className="scan-url" href={safeHref(report.url)}>{report.url}</a>}
         </div>
         {report?.status === 'done' && live.some(page => page.status !== 'failed') && (
@@ -108,37 +184,27 @@ function WebsiteCheckReport({ id }: { id: string }) {
           startedAt={route.state?.startedAt ?? (report?.startedAt ? Date.parse(report.startedAt) : undefined)}
         />
       )}
-      <div className="scan-grid">
-        <section aria-label="Live findings">
-          <h2>Live findings</h2>
-          {live.map(page => (
-            <article key={page.url}>
-              <h3><a href={safeHref(page.url)}>{page.url}</a></h3>
-              {page.sourceUrl && <p>Read from <a href={safeHref(page.sourceUrl)}>{page.sourceUrl}</a></p>}
-              {page.status === 'failed' && <p>Couldn’t read this page live.</p>}
-              {page.status === 'partial' && <p>Some findings couldn’t be checked.</p>}
-              {page.status === 'ok' && !page.quotes.length && <p>No findings could be verified from this page.</p>}
-              {!!page.quotes.length && <ul>{page.quotes.map(quote => <li key={quote}>{quote}</li>)}</ul>}
-            </article>
-          ))}
-        </section>
-        <section aria-label="Website history">
-          <h2>Website history</h2>
-          {history.map(page => (
-            <article key={page.url}>
-              <h3><a href={safeHref(page.url)}>{page.url}</a></h3>
-              {page.status === 'empty' && <p>No archived captures in the checked period.</p>}
-              {page.status === 'failed' && <p>History lookup failed. Any captures retrieved are listed below.</p>}
-              {!!page.dates.length && (
-                <details>
-                  <summary>{page.dates.length} monthly {page.dates.length === 1 ? 'capture' : 'captures'}</summary>
-                  <ul>{page.dates.map(date => <li key={date}><time dateTime={date}>{date.slice(0, 10)}</time></li>)}</ul>
-                </details>
-              )}
-            </article>
-          ))}
-        </section>
-      </div>
+      {report?.status === 'done' && report.companyId && !verdict && <p role="status">Opening Santa’s ledger…</p>}
+      {verdict && verdict.company.status.kind === 'backfilling' && (
+        <p role="status">Elfred is still reading part of the history. Findings below update as it finishes.</p>
+      )}
+      {verdict ? (
+        <VerdictReport company={verdict.company} events={verdict.events} aside={siteToday} />
+      ) : report?.status === 'done' && !report.companyId && (
+        <div className="scan-grid">
+          {siteToday}
+          <section className="history" aria-label="Website history">
+            <h2 className="panel-title">Website history</h2>
+            {history.map(page => (
+              <p key={page.url}>
+                <a href={safeHref(page.url)}>{page.url}</a>: {page.status === 'failed'
+                  ? 'history lookup failed'
+                  : `${page.dates.length} monthly ${page.dates.length === 1 ? 'capture' : 'captures'}`}
+              </p>
+            ))}
+          </section>
+        </div>
+      )}
     </main>
   )
 }

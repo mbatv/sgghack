@@ -10,8 +10,11 @@ export const WEBSITE_STEPS: CheckStep[] = [
 ]
 
 export const WEBSITE_REPORT_STEPS: CheckStep[] = [
-  { id: 'live', label: 'Reading the submitted website' },
-  { id: 'archive', label: 'Checking archived captures' },
+  { id: 'live', label: 'Reading the website today' },
+  { id: 'archive', label: 'Digging through two years of archived pages' },
+  { id: 'analyse', label: 'Spotting changes in pricing, direction and partners' },
+  { id: 'promises', label: 'Checking past pledges and deadlines' },
+  { id: 'verdict', label: 'Checking the list twice' },
 ]
 
 const REPLAY_STAGES: CheckStep[] = [

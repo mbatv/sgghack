@@ -1,0 +1,285 @@
+/* Santa's ledger: the Naughty or Nice verdict for a website check. Colours come from the theme tokens,
+   so it reads in plain mode too; the candy stripes and gold only appear with the Christmas skin. taste-skill-ignore */
+
+.verdict-hero {
+  --tone: var(--check);
+  --tone-ink: var(--check-ink);
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: clamp(1.25rem, 4vw, 3rem);
+  margin: 0 0 1.25rem;
+  padding: clamp(1.5rem, 4vw, 2.6rem);
+  overflow: hidden;
+  border-radius: 20px;
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--tone) 22%, transparent), transparent 60%),
+    var(--surface);
+  border: 1px solid color-mix(in srgb, var(--tone) 45%, var(--surface-2));
+}
+
+.verdict-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 8px;
+  background: var(--candy, var(--tone));
+}
+
+.verdict-naughty { --tone: var(--naughty); --tone-ink: var(--naughty-ink); }
+.verdict-nice { --tone: var(--nice); --tone-ink: var(--nice-ink); }
+
+.verdict-seal {
+  display: grid;
+  place-items: center;
+  width: clamp(150px, 22vw, 210px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background:
+    repeating-conic-gradient(from 0deg, var(--tone) 0 6deg, color-mix(in srgb, var(--tone) 80%, #000) 6deg 12deg);
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--tone) 35%, transparent), inset 0 0 0 6px rgb(255 255 255 / .18);
+  rotate: -8deg;
+  animation: seal-drop .7s var(--ease-out) both;
+}
+
+.verdict-seal-ring {
+  display: grid;
+  place-items: center;
+  gap: .2rem;
+  width: 76%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 3px dashed color-mix(in srgb, var(--tone-ink) 55%, transparent);
+  color: var(--tone-ink);
+  text-align: center;
+  align-content: center;
+}
+
+.verdict-seal-ring b {
+  font-family: var(--font-display);
+  font-size: clamp(1.15rem, 2.6vw, 1.6rem);
+  line-height: 1.05;
+  text-transform: uppercase;
+  letter-spacing: .02em;
+  padding: 0 .4rem;
+}
+
+.verdict-seal-ring span {
+  font-size: .68rem;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  opacity: .85;
+}
+
+.verdict-kicker {
+  margin: 0 0 .35rem;
+  font-size: .8rem;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--gold, var(--muted));
+}
+
+.verdict-copy h2 em {
+  font-style: normal;
+  color: var(--tone);
+}
+
+.verdict-copy h2 {
+  margin: 0;
+  color: var(--ink);
+  font-size: clamp(1.6rem, 1rem + 2.6vw, 2.8rem);
+  line-height: 1.05;
+}
+
+.verdict-line {
+  margin: .7rem 0 0;
+  max-width: 60ch;
+  font-size: var(--step-body);
+  color: var(--muted);
+}
+
+.verdict-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: .6rem;
+  margin: 1.3rem 0 0;
+}
+
+.verdict-stats div {
+  padding: .65rem .8rem;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.verdict-stats dt {
+  font-size: .72rem;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.verdict-stats dd {
+  margin: .15rem 0 0;
+  color: var(--ink);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.verdict-stats small {
+  font-size: .8rem;
+  color: var(--naughty);
+}
+
+/* ---- the ledger index: one card per kind of finding ---- */
+.ledger-index {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: .6rem;
+  margin: 0 0 1.5rem;
+}
+
+.ledger-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: .25rem .55rem;
+  padding: .8rem .9rem;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--surface-2);
+  color: var(--nice);
+  text-decoration: none;
+}
+
+.ledger-card.is-some { color: var(--check); }
+.ledger-card.is-bad { color: var(--naughty); border-color: color-mix(in srgb, var(--naughty) 45%, var(--surface-2)); }
+a.ledger-card[href]:hover { background: var(--surface-2); }
+
+.ledger-card-title {
+  font-size: .85rem;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.ledger-card-count {
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+}
+
+.ledger-card-empty {
+  grid-column: 2 / -1;
+  font-size: .75rem;
+  color: var(--muted);
+}
+
+.ledger {
+  display: grid;
+  gap: 1.75rem;
+  align-content: start;
+}
+
+.ledger-section .panel-title {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+
+.ledger-empty {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+
+/* ---- pledges: what they said, when, and what happened ---- */
+.pledges {
+  display: grid;
+  gap: .6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pledge {
+  --tone: var(--check);
+  padding: .9rem 1rem .9rem 1.15rem;
+  border-radius: 12px;
+  background: var(--surface);
+  border-left: 5px solid var(--tone);
+}
+
+.pledge-naughty { --tone: var(--naughty); }
+.pledge-nice { --tone: var(--nice); }
+
+.pledge-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .75rem;
+}
+
+.pledge blockquote {
+  margin: .45rem 0 0;
+  font-size: .92rem;
+  color: var(--muted);
+  font-style: italic;
+}
+
+.pledge-meta {
+  margin: .45rem 0 0;
+  font-size: .78rem;
+  color: var(--muted);
+}
+
+.pledge-chip {
+  flex: none;
+  padding: .2rem .55rem;
+  border-radius: 999px;
+  font-size: .72rem;
+  font-weight: 700;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+  background: var(--check);
+  color: var(--check-ink);
+}
+
+.pledge-chip-naughty { background: var(--naughty); color: var(--naughty-ink); }
+.pledge-chip-nice { background: var(--nice); color: var(--nice-ink); }
+
+/* ---- what the site says today (the live read, cleaned up) ---- */
+.site-today ul {
+  display: grid;
+  gap: .5rem;
+  margin: .5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.site-today li {
+  padding: .55rem .7rem;
+  border-radius: 10px;
+  background: var(--surface-2);
+  font-size: .87rem;
+}
+
+.site-today h3 {
+  margin: .9rem 0 0;
+  font-size: .75rem;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+@keyframes seal-drop {
+  from { opacity: 0; scale: 1.6; rotate: -30deg; }
+  to { opacity: 1; scale: 1; rotate: -8deg; }
+}
+
+@media (max-width: 640px) {
+  .verdict-hero { grid-template-columns: 1fr; justify-items: start; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .verdict-seal { animation: none; }
+}

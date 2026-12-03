@@ -13,6 +13,7 @@ import time
 from datetime import UTC, datetime
 
 from flask import Blueprint, Response, jsonify, request, stream_with_context
+from loguru import logger
 
 from .billing import BillingError, WEB_PRODUCTS
 from .db import now_iso
@@ -401,8 +402,14 @@ def add_to_watchlist():
 
 
 def track_company(user: str, company_id: str, settings=None):
+    from .companies import start_monitoring
+
     rt().db.run("INSERT OR IGNORE INTO web_watch (uid, company_id, added_at) VALUES (?, ?, ?)",
                 (user, company_id, now_iso()))
+    try:
+        rt().submit(start_monitoring(company_id))  # a company first read by a website check starts watching now
+    except Exception:
+        logger.exception(f"could not start monitoring {company_id}")
     if isinstance(settings, dict) and settings:
         rt().db.set_setting(f"websettings:{company_id}", json.dumps(settings))
     return jsonify({"company": to_company(_view(company_id))[0]})
