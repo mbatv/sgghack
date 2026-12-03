@@ -1,5 +1,5 @@
-import type { ChangeEvent, Company, PricingPlan, Receipt, SignalId, WatchEvent, WatchList, WatchProduct } from '@sgg/shared'
-import { MAJOR_CATEGORIES } from '@sgg/shared'
+import type { ChangeEvent, Company, PricingPlan, Receipt, SignalId, WatchEvent, WatchList, WatchProduct, WatchSettings } from '@sgg/shared'
+import { DEFAULT_SETTINGS, MAJOR_CATEGORIES } from '@sgg/shared'
 import { isMock, userId } from '../api/client'
 import { COMPANIES, DEFAULT_WATCHED, EVENTS, LISTS } from './data'
 
@@ -11,8 +11,9 @@ export interface WatchApi {
   subscribe(onEvent: (e: WatchEvent) => void): () => void
   getReceipt(eventId: string): Promise<Receipt | { error: 'no_credits' } | { error: 'no_snapshot'; refunded: true }>
   receipt(id: string): Promise<Receipt>
-  addCompany(url: string): Promise<{ company: Company } | { error: 'no_plan' }>
-  watchFromScan(scanId: string): Promise<{ company: Company } | { error: 'no_plan' }>
+  addCompany(url: string, settings?: WatchSettings): Promise<{ company: Company } | { error: 'no_plan' }>
+  watchFromScan(scanId: string, settings?: WatchSettings): Promise<{ company: Company } | { error: 'no_plan' }>
+  updateSettings(companyId: string, settings: WatchSettings): Promise<{ company: Company }>
   isWatched(companyId: string): Promise<boolean>
   me(): Promise<{ credits: number; watchlist: boolean }>
   checkout(product: WatchProduct): Promise<{ checkoutUrl: string }>
@@ -60,6 +61,9 @@ function hash(s: string): string {
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
+const settingsOf = (id: string): WatchSettings => store(`nn.watch.settings.${id}`, DEFAULT_SETTINGS)
+const withSettings = (c: Company): Company => ({ ...c, settings: settingsOf(c.id) })
+
 const mockApi: WatchApi = {
   async lists() {
     return lists
@@ -67,12 +71,12 @@ const mockApi: WatchApi = {
   async list(id) {
     const list = lists.find((l) => l.id === id) ?? lists[0]
     const mine = list.kind === 'mine' ? store<string[]>('nn.watch.mine', DEFAULT_WATCHED) : list.companyIds
-    return { list, companies: mine.map((cid) => companies.get(cid)).filter((c): c is Company => !!c) }
+    return { list, companies: mine.map((cid) => companies.get(cid)).filter((c): c is Company => !!c).map(withSettings) }
   },
   async company(id) {
     const company = companies.get(id)
     if (!company) throw new Error('not found')
-    return { company, events: events.filter((e) => e.companyId === id).sort((a, b) => b.afterCapturedAt.localeCompare(a.afterCapturedAt)) }
+    return { company: withSettings(company), events: events.filter((e) => e.companyId === id).sort((a, b) => b.afterCapturedAt.localeCompare(a.afterCapturedAt)) }
   },
   async changes(q = {}) {
     const inList = q.list ? new Set(lists.find((l) => l.id === q.list)?.companyIds) : null
@@ -108,7 +112,7 @@ const mockApi: WatchApi = {
     if (!r) throw new Error('not found')
     return r
   },
-  async addCompany(url) {
+  async addCompany(url, settings = DEFAULT_SETTINGS) {
     if (!store('nn.watch.plan', false)) return { error: 'no_plan' }
     let domain = url.trim()
     try {
@@ -129,6 +133,7 @@ const mockApi: WatchApi = {
       facts: {},
     }
     companies.set(id, company)
+    save(`nn.watch.settings.${id}`, settings)
     save('nn.watch.mine', [...new Set([...store<string[]>('nn.watch.mine', DEFAULT_WATCHED), id])])
     // Backfill: the coverage meter fills, then the status settles. No history means "watching since today", not a guess.
     void (async () => {
@@ -143,15 +148,22 @@ const mockApi: WatchApi = {
     })()
     return { company }
   },
-  async watchFromScan(scanId) {
+  async watchFromScan(scanId, settings) {
     if (!store('nn.watch.plan', false)) return { error: 'no_plan' }
     const company = [...companies.values()].find((c) => c.scanId === scanId) ?? companies.get('sledway')!
+    if (settings) save(`nn.watch.settings.${company.id}`, settings)
     save('nn.watch.mine', [...new Set([...store<string[]>('nn.watch.mine', DEFAULT_WATCHED), company.id])])
     emit({ type: 'company', company: structuredClone(company) })
     return { company }
   },
   async isWatched(companyId) {
     return store<string[]>('nn.watch.mine', DEFAULT_WATCHED).includes(companyId)
+  },
+  async updateSettings(companyId, settings) {
+    save(`nn.watch.settings.${companyId}`, settings)
+    const company = withSettings(companies.get(companyId)!)
+    emit({ type: 'company', company: structuredClone(company) })
+    return { company }
   },
   async me() {
     return { credits: store('nn.watch.credits', 3), watchlist: store('nn.watch.plan', false) }
@@ -255,19 +267,28 @@ const realApi: WatchApi = {
     return data
   },
   receipt: (id) => get(`/api/receipts/${encodeURIComponent(id)}`),
-  async addCompany(url) {
-    const { status, data } = await post<{ company: Company }>('/api/watchlist', { url })
+  async addCompany(url, settings) {
+    const { status, data } = await post<{ company: Company }>('/api/watchlist', { url, settings })
     if (status === 402) return { error: 'no_plan' }
     return data
   },
-  async watchFromScan(scanId) {
-    const { status, data } = await post<{ company: Company }>('/api/watch', { scanId })
+  async watchFromScan(scanId, settings) {
+    const { status, data } = await post<{ company: Company }>('/api/watch', { scanId, settings })
     if (status === 402) return { error: 'no_plan' }
     return data
   },
   async isWatched(companyId) {
     const { companies } = await get<{ companies: Company[] }>('/api/lists/mine')
     return companies.some((c) => c.id === companyId)
+  },
+  async updateSettings(companyId, settings) {
+    const res = await fetch(`/api/companies/${encodeURIComponent(companyId)}/settings`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', 'x-user-id': userId() },
+      body: JSON.stringify(settings),
+    })
+    if (!res.ok) throw new Error(`${res.status}`)
+    return res.json() as Promise<{ company: Company }>
   },
   me: () => get('/api/me'),
   async checkout(product) {

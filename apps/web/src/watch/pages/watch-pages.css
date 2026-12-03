@@ -245,3 +245,30 @@
     grid-template-columns: 1fr;
   }
 }
+
+.watch-add-settings {
+  margin: -8px 0 24px;
+}
+
+.snap-log {
+  display: grid;
+  gap: 2px;
+  max-height: 180px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  font-size: var(--step-small);
+}
+
+.snap-log li {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.snap-log li.is-missing {
+  color: var(--muted);
+}

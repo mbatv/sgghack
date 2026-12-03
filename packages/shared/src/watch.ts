@@ -82,12 +82,45 @@ export interface Company {
   coverage: Coverage
   latest?: ChangeEvent // the latest event, for the list row
   scanId?: string // the deck report this company was watched from
+  settings?: WatchSettings // defaults to DEFAULT_SETTINGS
   facts: {
     pricing?: PricingPlan[]
     positioning?: string // current headline / tagline
     customers?: string[] // logo names currently shown
   }
 }
+
+// How a company is watched. Set when watching, editable on the company page.
+export type SnapshotFrequency = 'daily' | 'weekly' | 'monthly'
+export type HistoryRange = 3 | 6 | 12 | 24 // months back to read from the Time Machine
+export type Granularity = 'major' | 'all' | 'every_snapshot'
+
+export interface WatchSettings {
+  frequency: SnapshotFrequency
+  range: HistoryRange
+  granularity: Granularity
+}
+
+export const DEFAULT_SETTINGS: WatchSettings = { frequency: 'weekly', range: 12, granularity: 'all' }
+
+export const FREQUENCY_OPTIONS: { value: SnapshotFrequency; label: string; note: string }[] = [
+  { value: 'daily', label: 'Daily', note: 'Snapshot every day' },
+  { value: 'weekly', label: 'Weekly', note: 'Snapshot every Monday' },
+  { value: 'monthly', label: 'Monthly', note: 'Snapshot on the 1st' },
+]
+
+export const RANGE_OPTIONS: { value: HistoryRange; label: string }[] = [
+  { value: 3, label: '3 months' },
+  { value: 6, label: '6 months' },
+  { value: 12, label: '12 months' },
+  { value: 24, label: '24 months' },
+]
+
+export const GRANULARITY_OPTIONS: { value: Granularity; label: string; note: string }[] = [
+  { value: 'major', label: 'Major only', note: 'Price up, plan or free tier removed, customer removed' },
+  { value: 'all', label: 'All changes', note: 'Also price cuts, new plans, new customers, repositioning' },
+  { value: 'every_snapshot', label: 'Every snapshot', note: 'All changes, plus a line for each snapshot taken' },
+]
 
 export type ListKind = 'room' | 'ai' | 'sector' | 'northpole' | 'mine' | 'regulation'
 
@@ -139,7 +172,9 @@ export type WatchEvent =
 // GET  /api/receipts/:id             -> Receipt
 // POST /api/watchlist { url }        -> { company: Company } (status backfilling) | 402 { error: 'no_plan' }
 // GET  /api/me                       -> { credits: number, watchlist: boolean }  (credits = receipt credits)
-// POST /api/watch { scanId }         -> { company: Company } watch the company behind a deck report
+// POST /api/watch { scanId, settings? }  -> { company: Company } watch the company behind a deck report
+// POST /api/watchlist { url, settings? } (settings optional; DEFAULT_SETTINGS otherwise)
+// PUT  /api/companies/:id/settings WatchSettings -> { company: Company }
 // POST /api/checkout { product: WatchProduct } -> { checkoutUrl }
 // Demo shop (ours, editable on stage):
 // GET  /api/demo-shop                -> { url, plans: PricingPlan[] }

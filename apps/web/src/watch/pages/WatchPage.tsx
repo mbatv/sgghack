@@ -2,12 +2,14 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { motion } from 'motion/react'
 import { ArrowRight, Plus } from 'lucide-react'
-import type { Company } from '@sgg/shared'
-import { CATEGORY_LABEL, WATCH_PRODUCTS } from '@sgg/shared'
+import type { Company, WatchSettings } from '@sgg/shared'
+import { CATEGORY_LABEL, DEFAULT_SETTINGS, WATCH_PRODUCTS } from '@sgg/shared'
 import { watchApi } from '../api'
 import { useWatchMe } from '../useWatchMe'
 import { CompanyStamp } from '../components/CompanyStamp'
 import { CoverageMeter } from '../components/CoverageMeter'
+import { WatchSettingsForm } from '../components/WatchSettingsForm'
+import { RegulationLocked } from '../components/RegulationLocked'
 import { daysSince, shortDate } from '../format'
 import '../components/watch.css'
 import './watch-pages.css'
@@ -45,6 +47,7 @@ export function WatchPage() {
   const [companies, setCompanies] = useState<Company[] | null>(null)
   const [fresh, setFresh] = useState<string | null>(null)
   const [url, setUrl] = useState('')
+  const [settings, setSettings] = useState<WatchSettings>(DEFAULT_SETTINGS)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -70,7 +73,7 @@ export function WatchPage() {
     setBusy(true)
     setError(null)
     try {
-      const r = await watchApi.addCompany(url)
+      const r = await watchApi.addCompany(url, settings)
       if ('error' in r) {
         const { checkoutUrl } = await watchApi.checkout('watchlist')
         location.assign(checkoutUrl)
@@ -121,6 +124,9 @@ export function WatchPage() {
           <Plus size={18} aria-hidden="true" /> {me?.watchlist ? 'Watch' : `Watch · ${WATCH_PRODUCTS.watchlist.price}`}
         </button>
       </form>
+      <div className="watch-add-settings">
+        <WatchSettingsForm value={settings} onChange={setSettings} idPrefix="add" />
+      </div>
       {error && <p className="field-hint is-error">{error}</p>}
 
       <ul className="rows watch-rows">
@@ -156,6 +162,8 @@ export function WatchPage() {
           {shortDate(new Date().toISOString())}
         </p>
       )}
+
+      <RegulationLocked />
     </main>
   )
 }

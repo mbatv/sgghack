@@ -1,18 +1,28 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ArrowUpRight, FileSearch } from 'lucide-react'
-import type { ChangeEvent, Company } from '@sgg/shared'
-import { SIGNALS } from '@sgg/shared'
+import type { ChangeEvent, Company, WatchSettings } from '@sgg/shared'
+import { DEFAULT_SETTINGS, SIGNALS } from '@sgg/shared'
 import { watchApi } from '../api'
 import { useReceiptFlow } from '../useReceiptFlow'
 import { ChangeRow } from '../components/ChangeRow'
 import { CompanyStamp } from '../components/CompanyStamp'
 import { CoverageMeter } from '../components/CoverageMeter'
 import { TimelineStrip } from '../components/TimelineStrip'
+import { WatchSettingsForm } from '../components/WatchSettingsForm'
+import { RegulationLocked } from '../components/RegulationLocked'
 import { safeHref } from '../../safeHref'
-import { daysSince, host, shortDate } from '../format'
+import { daysSince, host, monthLabel, shortDate } from '../format'
 import '../components/watch.css'
 import './watch-pages.css'
+
+function nextSnapshot(f: WatchSettings['frequency']): string {
+  const d = new Date()
+  if (f === 'daily') d.setDate(d.getDate() + 1)
+  else if (f === 'weekly') d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7))
+  else d.setMonth(d.getMonth() + 1, 1)
+  return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+}
 
 export function WatchCompany() {
   const { id = '' } = useParams()
@@ -54,6 +64,20 @@ export function WatchCompany() {
     )
   }
   if (!company) return <main className="scan wrap" />
+
+  const settings = company.settings ?? DEFAULT_SETTINGS
+  const saveSettings = (next: WatchSettings) => {
+    setCompany({ ...company, settings: next })
+    watchApi.updateSettings(company.id, next).catch(() => undefined)
+  }
+  // Look-back range trims the timeline and the changes; the report level filters which changes show.
+  const months = company.coverage.months.slice(-settings.range)
+  const coverage = { requested: months.length, captured: months.filter((m) => m.captured).length, months }
+  const cutoff = months[0]?.month ?? '0000-00'
+  const shown = events.filter(
+    (e) => e.afterCapturedAt.slice(0, 7) >= cutoff && (settings.granularity !== 'major' || e.major),
+  )
+  const hidden = events.length - shown.length
 
   const openMonth = (month: string) => {
     const e = events.find((x) => x.afterCapturedAt.startsWith(month))
@@ -104,7 +128,7 @@ export function WatchCompany() {
             </h2>
           </div>
           <ul className="rows">
-            {events.map((e) => (
+            {shown.map((e) => (
               <ChangeRow
                 key={e.id}
                 event={e}
@@ -117,6 +141,12 @@ export function WatchCompany() {
               />
             ))}
           </ul>
+          {hidden > 0 && (
+            <p className="rows-empty">
+              {hidden} more {hidden === 1 ? 'change' : 'changes'} outside these settings (
+              {settings.granularity === 'major' ? 'major only, ' : ''}last {settings.range} months).
+            </p>
+          )}
           {events.length === 0 && (
             <p className="rows-empty">
               {company.status.kind === 'backfilling'
@@ -131,8 +161,26 @@ export function WatchCompany() {
             <h2 id="snap-title" className="panel-title">
               Snapshots <span className="panel-title-note">Keenable Time Machine</span>
             </h2>
-            <TimelineStrip coverage={company.coverage} onSelect={openMonth} />
-            <CoverageMeter coverage={company.coverage} />
+            <TimelineStrip coverage={coverage} onSelect={openMonth} />
+            <CoverageMeter coverage={coverage} />
+            {settings.granularity === 'every_snapshot' && (
+              <ol className="snap-log">
+                {[...months].reverse().map((m) => (
+                  <li key={m.month} className={m.captured ? '' : 'is-missing'}>
+                    <span>{monthLabel(m.month)}</span>
+                    <span>{!m.captured ? 'No snapshot' : m.event ? 'Change found' : 'No change'}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+
+          <section className="history" aria-labelledby="settings-title">
+            <h2 id="settings-title" className="panel-title">
+              Watch settings
+            </h2>
+            <WatchSettingsForm value={settings} onChange={saveSettings} idPrefix={`c-${company.id}`} />
+            <p className="watch-plan-sub">Next snapshot {nextSnapshot(settings.frequency)}.</p>
           </section>
 
           <section className="history" aria-labelledby="now-title">
@@ -174,6 +222,8 @@ export function WatchCompany() {
               ))}
             </ul>
           </section>
+
+          <RegulationLocked compact />
         </aside>
       </div>
     </main>

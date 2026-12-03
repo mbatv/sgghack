@@ -18,8 +18,11 @@ Built in one day at the **Arctic Express Hackathon 2026** (main track: CREEM × 
 |---|---|
 | **1. Check a deck (one-off)** | Upload a PDF and the company URL. Claude extracts the claims (traction, customers, team, funding, product, market), Keenable searches and fetches evidence for each, and Keenable Time Machine compares the company's own pages with 6 and 12 months ago. The result is a live report with a verdict, a score out of 100 and a source for every finding. |
 | **2. Keep watching (subscription)** | Watch a company and Elfred keeps checking its pricing, positioning and customer pages. A change shows up dated, with quoted before/after text, and re-flags any deck claim it contradicts (*"deck says 40 customers, the site went from 40 logos to 12 in March"*). |
+| **Watch settings** | Per company: **how often** to snapshot (daily, weekly, monthly), **how far back** to read the Time Machine (3, 6, 12 or 24 months), and **how much to report** (major changes only, all changes, or every snapshot). |
 | **3. Receipts** | One credit buys a signed receipt for a change: page, capture times, content hashes, source and signature. |
 | **4. Live mode (bonus)** | A laptop listens to the pitch meeting, and verdicts appear on **Meta Ray-Ban Display** glasses while the founder is still talking. |
+
+**Next step (locked in the app): Regulation watch.** A framework on top of the same snapshots and receipts: map each company's exposure by sector and region (EU AI Act, GDPR, DORA, MDR, MiCA), watch the regulator and EUR-Lex pages with Time Machine and Monitors, and link each change to the companies it affects, with deadlines.
 
 **Who it's for:** angels, scouts and small funds without an analyst, and founders who want to see what investors will see.
 
