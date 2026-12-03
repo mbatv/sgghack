@@ -20,6 +20,9 @@ export function TopBar() {
         <NavLink to="/changes" className="topbar-tab">
           Changes
         </NavLink>
+        <NavLink to="/christmas" className="topbar-tab topbar-tab-xmas">
+          <TreePine size={14} aria-hidden="true" /> Christmas
+        </NavLink>
       </nav>
       <div className="topbar-right">
         <span className="credits num" aria-live="polite">
