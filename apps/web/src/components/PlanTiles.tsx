@@ -30,7 +30,7 @@ const PLANS: { id: Product; who: string; includes: string[] }[] = [
 ]
 
 export function PlanTiles({ compact = false }: { compact?: boolean }) {
-  const { credits } = useCredits()
+  const { credits, liveCredits } = useCredits()
   const [busy, setBusy] = useState<Product | null>(null)
   const [error, setError] = useState(false)
 
@@ -40,7 +40,7 @@ export function PlanTiles({ compact = false }: { compact?: boolean }) {
     try {
       // Remembered so /success can tell when the webhook has added the new credits.
       try {
-        sessionStorage.setItem('nn.creditsBefore', String(credits ?? 0))
+        sessionStorage.setItem('nn.creditsBefore', String((p === 'live' ? liveCredits : credits) ?? 0))
       } catch {
         // ignore
       }

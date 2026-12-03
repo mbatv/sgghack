@@ -22,17 +22,20 @@ function creditsBefore(): number | null {
 export function Success() {
   const { refresh } = useCredits()
   const [credits, setCredits] = useState<number | null>(null)
+  const isLive = new URLSearchParams(location.search).get('product') === 'live'
   const [slow, setSlow] = useState(false)
 
   useEffect(() => {
+    const live = new URLSearchParams(location.search).get('product') === 'live'
     const before = creditsBefore()
     const started = Date.now()
     let timer = 0
     let stopped = false
 
     const tick = async () => {
-      const c = await refresh()
+      const me = await refresh()
       if (stopped) return
+      const c = me ? (live ? (me.liveCredits ?? 0) : me.credits) : null
       if (c !== null && (before === null || c > before)) {
         setCredits(c)
         try {
@@ -72,10 +75,11 @@ export function Success() {
         >
           <h1 className="display">Payment received</h1>
           <p className="success-count">
-            <span className="num">{credits}</span> {credits === 1 ? 'report' : 'reports'} ready to run.
+            <span className="num">{credits}</span>{' '}
+            {isLive ? (credits === 1 ? 'live meeting' : 'live meetings') : credits === 1 ? 'report' : 'reports'} ready.
           </p>
-          <Link className="btn" to="/">
-            Run diligence <ArrowRight size={18} aria-hidden="true" />
+          <Link className="btn" to={isLive ? '/live' : '/'}>
+            {isLive ? 'Start live mode' : 'Run diligence'} <ArrowRight size={18} aria-hidden="true" />
           </Link>
         </motion.section>
       )}

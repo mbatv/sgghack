@@ -1,11 +1,16 @@
 import type { LiveEvent, Product, Scan, ScanEvent } from '@sgg/shared'
 import { mockApi } from './mock'
 
+export interface Me {
+  credits: number
+  liveCredits?: number
+}
+
 export interface Api {
   startScan(deck: File, url: string): Promise<{ scanId: string } | { error: 'no_credits' }>
   subscribe(scanId: string, onEvent: (e: ScanEvent) => void): () => void
   getScan(scanId: string): Promise<Scan>
-  getMe(): Promise<{ credits: number }>
+  getMe(): Promise<Me>
   checkout(product: Product): Promise<{ checkoutUrl: string }>
   startLive(): Promise<{ room: string } | { error: 'no_credits' }>
   sendTranscript(room: string, text: string): Promise<void>

@@ -5,19 +5,20 @@ import type { Api } from './client'
 import { mockSendTranscript, mockSubscribeLive } from './mockLive'
 
 const CREDITS_KEY = 'nn.mock.credits'
+const LIVE_CREDITS_KEY = 'nn.mock.liveCredits'
 
-function readCredits(): number {
+function readCredits(key = CREDITS_KEY, initial = 3): number {
   try {
-    const v = localStorage.getItem(CREDITS_KEY)
-    return v === null ? 3 : Number(v)
+    const v = localStorage.getItem(key)
+    return v === null ? initial : Number(v)
   } catch {
-    return 3
+    return initial
   }
 }
 
-function writeCredits(n: number) {
+function writeCredits(n: number, key = CREDITS_KEY) {
   try {
-    localStorage.setItem(CREDITS_KEY, String(n))
+    localStorage.setItem(key, String(n))
   } catch {
     // private mode: credits just reset on reload
   }
@@ -64,11 +65,12 @@ export const mockApi: Api = {
     return demoScan
   },
   async getMe() {
-    return { credits: readCredits() }
+    return { credits: readCredits(), liveCredits: readCredits(LIVE_CREDITS_KEY, 0) }
   },
   async checkout(product: Product) {
     // Live credits are separate from report credits; the mock doesn't gate live mode, so only reports are counted.
-    if (product !== 'live') writeCredits(readCredits() + PRODUCTS[product].credits)
+    if (product === 'live') writeCredits(readCredits(LIVE_CREDITS_KEY, 0) + PRODUCTS.live.credits, LIVE_CREDITS_KEY)
+    else writeCredits(readCredits() + PRODUCTS[product].credits)
     return { checkoutUrl: `/success?mock=1&product=${product}` }
   },
   async startLive() {
