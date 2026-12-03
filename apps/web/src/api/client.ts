@@ -21,9 +21,11 @@ const USER_KEY = 'nn.userId'
 
 export function userId(): string {
   try {
-    // Developer link: ?as=<id> pins this browser to a shared identity (e.g. one the engine has marked as paid).
+    // Developer link: ?as=dev-<name> pins this browser to a shared developer identity the engine marked as paid.
+    // Only dev- ids are accepted, so a link can never pin someone to a normal user's id. Not a login: real
+    // entitlements need server-issued sessions.
     const pinned = new URLSearchParams(location.search).get('as')
-    if (pinned && /^[a-z0-9-]{3,40}$/i.test(pinned)) localStorage.setItem(USER_KEY, pinned)
+    if (pinned && /^dev-[a-z0-9-]{2,36}$/i.test(pinned)) localStorage.setItem(USER_KEY, pinned)
     let id = localStorage.getItem(USER_KEY)
     if (!id) {
       id = crypto.randomUUID()
