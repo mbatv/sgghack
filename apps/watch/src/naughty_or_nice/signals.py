@@ -111,7 +111,7 @@ def _money(f: dict | None) -> str:
     if f.get("is_free") or (f.get("amount") == 0 and f.get("percent_fee") is None):
         return "free"
     if f.get("amount") is None:
-        return "no public price"
+        return "price not captured"
     period = {"month": "/month", "year": "/year", "one_time": " one-time", "usage": " usage-based"}.get(f.get("period") or "", "")
     cur = f.get("currency") or ""
     fixed = f"{cur} {f['amount']:g}".strip()
