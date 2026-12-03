@@ -64,6 +64,33 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const settingsOf = (id: string): WatchSettings => store(`nn.watch.settings.${id}`, DEFAULT_SETTINGS)
 const withSettings = (c: Company): Company => ({ ...c, settings: settingsOf(c.id) })
 
+async function backfill(company: Company) {
+  const { months } = company.coverage
+  const completed = company.status.kind === 'backfilling'
+    ? Math.round(company.status.progress * months.length)
+    : months.length
+
+  for (let index = completed; index < months.length; index++) {
+    await wait(120)
+    months[index].captured = (index + 1) % 7 !== 3
+    company.coverage.captured = months.filter((month) => month.captured).length
+    company.status = index + 1 < months.length
+      ? { kind: 'backfilling', progress: (index + 1) / months.length }
+      : { kind: 'nice', since: months.find((month) => month.captured)!.month + '-01' }
+    save(`nn.watch.company.${company.id}`, company)
+    emit({ type: 'company', company: structuredClone(withSettings(company)) })
+  }
+}
+
+if (isMock) {
+  for (const id of store<string[]>('nn.watch.mine', DEFAULT_WATCHED)) {
+    const company = store<Company | null>(`nn.watch.company.${id}`, null)
+    if (!company) continue
+    companies.set(id, company)
+    if (company.status.kind === 'backfilling') void backfill(company)
+  }
+}
+
 const mockApi: WatchApi = {
   async lists() {
     return lists
@@ -121,6 +148,8 @@ const mockApi: WatchApi = {
       // keep what was typed
     }
     const id = `mine-${domain}`
+    const existing = companies.get(id)
+    if (existing) return { company: withSettings(existing) }
     const name = domain.split('.')[0].replace(/^./, (c) => c.toUpperCase())
     const company: Company = {
       id, name, domain, status: { kind: 'backfilling', progress: 0 }, watchingSince: new Date().toISOString().slice(0, 10),
@@ -133,20 +162,11 @@ const mockApi: WatchApi = {
       facts: {},
     }
     companies.set(id, company)
+    save(`nn.watch.company.${id}`, company)
     save(`nn.watch.settings.${id}`, settings)
     save('nn.watch.mine', [...new Set([...store<string[]>('nn.watch.mine', DEFAULT_WATCHED), id])])
-    // Backfill: the coverage meter fills, then the status settles. No history means "watching since today", not a guess.
-    void (async () => {
-      for (let i = 1; i <= 24; i++) {
-        await wait(120)
-        const c = companies.get(id)!
-        c.coverage.months[i - 1].captured = i % 7 !== 3
-        c.coverage.captured = c.coverage.months.filter((m) => m.captured).length
-        c.status = i < 24 ? { kind: 'backfilling', progress: i / 24 } : { kind: 'nice', since: c.coverage.months.find((m) => m.captured)!.month + '-01' }
-        emit({ type: 'company', company: structuredClone(c) })
-      }
-    })()
-    return { company }
+    void backfill(company)
+    return { company: withSettings(company) }
   },
   async watchFromScan(scanId, settings) {
     if (!store('nn.watch.plan', false)) return { error: 'no_plan' }

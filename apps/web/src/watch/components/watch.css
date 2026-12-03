@@ -3,6 +3,7 @@
 /* Company status stamp: a rubber stamp, two lines */
 .cstamp {
   display: inline-grid;
+  box-sizing: border-box;
   justify-items: start;
   gap: 1px;
   padding: 6px 10px;
@@ -84,7 +85,7 @@
 }
 
 .coverage-cell.is-captured {
-  background: var(--accent);
+  background: var(--nice);
 }
 
 .coverage.is-compact .coverage-cell {
@@ -93,6 +94,8 @@
 }
 
 .coverage-text {
+  min-width: 7.2em;
+  text-align: right;
   color: var(--muted);
   font-size: var(--step-small);
   white-space: nowrap;

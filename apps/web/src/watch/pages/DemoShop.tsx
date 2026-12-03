@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowRight, Radar } from 'lucide-react'
@@ -17,6 +17,8 @@ export function DemoShop() {
   const [shop, setShop] = useState<Company | null>(null)
   const [event, setEvent] = useState<ChangeEvent | null>(null)
   const [running, setRunning] = useState(false)
+  const [slow, setSlow] = useState(false)
+  const giveUp = useRef(0)
   const [open, setOpen] = useState(true)
   const { getReceipt, busyId, noteFor } = useReceiptFlow()
 
@@ -28,19 +30,34 @@ export function DemoShop() {
     watchApi.company('northpole').then((r) => setShop(r.company))
     return watchApi.subscribe((e) => {
       if (e.type === 'company' && e.company.id === 'northpole') setShop(e.company)
-      if (e.type === 'event' && e.event.companyId === 'northpole') setEvent(e.event)
+      if (e.type === 'event' && e.event.companyId === 'northpole') {
+        // the real monitor reports back after it has re-read the page, which can take half a minute
+        setEvent(e.event)
+        setRunning(false)
+        setSlow(false)
+        clearTimeout(giveUp.current)
+      }
     })
   }, [])
 
   const run = async () => {
     setRunning(true)
+    setSlow(false)
     setEvent(null)
-    for (const p of plans) if (draft[p.name] !== p.price) await watchApi.setDemoPrice(p.name, draft[p.name])
-    await watchApi.runDemoCheck()
-    const s = await watchApi.demoShop()
-    setPlans(s.plans)
-    setRunning(false)
+    clearTimeout(giveUp.current)
+    giveUp.current = window.setTimeout(() => setSlow(true), 45000)
+    try {
+      for (const p of plans) if (draft[p.name] !== p.price) await watchApi.setDemoPrice(p.name, draft[p.name])
+      await watchApi.runDemoCheck()
+      const s = await watchApi.demoShop()
+      setPlans(s.plans)
+    } catch {
+      setRunning(false)
+      setSlow(true)
+    }
   }
+
+  useEffect(() => () => clearTimeout(giveUp.current), [])
 
   const dirty = plans.some((p) => draft[p.name] !== p.price)
 
@@ -105,6 +122,16 @@ export function DemoShop() {
               <Radar size={18} aria-hidden="true" />
               {running ? 'Checking the page…' : dirty ? 'Run the monitor' : 'Change a price first'}
             </button>
+            {running && (
+              <p className="watch-plan-sub" role="status">
+                Re-reading the pricing page and comparing it with the last snapshot. This takes up to half a minute.
+              </p>
+            )}
+            {slow && (
+              <p className="watch-plan-sub" role="status">
+                Still no change reported. Check the watchlist in a moment, or run the monitor again.
+              </p>
+            )}
             <Link to="/watch" className="watch-back">
               See it on the watchlist <ArrowRight size={14} aria-hidden="true" />
             </Link>

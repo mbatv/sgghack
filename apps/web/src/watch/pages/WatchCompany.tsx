@@ -32,6 +32,8 @@ export function WatchCompany() {
   const [missing, setMissing] = useState(false)
   const [openId, setOpenId] = useState<string | null>(params.get('event'))
   const [freshId, setFreshId] = useState<string | null>(null)
+  const [savingSettings, setSavingSettings] = useState(false)
+  const [settingsError, setSettingsError] = useState(false)
   const { getReceipt, busyId, noteFor } = useReceiptFlow()
 
   useEffect(() => {
@@ -66,9 +68,19 @@ export function WatchCompany() {
   if (!company) return <main className="scan wrap" />
 
   const settings = company.settings ?? DEFAULT_SETTINGS
-  const saveSettings = (next: WatchSettings) => {
-    setCompany({ ...company, settings: next })
-    watchApi.updateSettings(company.id, next).catch(() => undefined)
+  const saveSettings = async (next: WatchSettings) => {
+    setSavingSettings(true)
+    setSettingsError(false)
+    try {
+      const result = await watchApi.updateSettings(company.id, next)
+      setCompany((current) => current?.id === company.id
+        ? { ...current, settings: result.company.settings ?? next }
+        : current)
+    } catch {
+      setSettingsError(true)
+    } finally {
+      setSavingSettings(false)
+    }
   }
   // Look-back range trims the timeline and the changes; the report level filters which changes show.
   const months = company.coverage.months.slice(-settings.range)
@@ -180,7 +192,9 @@ export function WatchCompany() {
             <h2 id="settings-title" className="panel-title">
               Watch settings
             </h2>
-            <WatchSettingsForm value={settings} onChange={saveSettings} idPrefix={`c-${company.id}`} />
+            <WatchSettingsForm value={settings} onChange={saveSettings} idPrefix={`c-${company.id}`} disabled={savingSettings} />
+            {savingSettings && <p role="status">Saving settings…</p>}
+            {settingsError && <p role="alert">Couldn’t save your watch settings. Try again.</p>}
             <p className="watch-plan-sub">Next snapshot {nextSnapshot(settings.frequency)}.</p>
           </section>
 
@@ -213,7 +227,7 @@ export function WatchCompany() {
             )}
             <ul className="watch-tracked">
               {company.tracked.map((t) => (
-                <li key={t.url}>
+                <li key={`${t.signal}-${t.url}`}>
                   <span>{SIGNALS[t.signal].name}</span>
                   <a href={safeHref(t.url)} target="_blank" rel="noreferrer">
                     {host(t.url)}

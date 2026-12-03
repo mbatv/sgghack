@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { motion } from 'motion/react'
-import { ArrowRight, Plus } from 'lucide-react'
+import { ArrowRight, ChevronDown, Plus, SlidersHorizontal } from 'lucide-react'
 import type { Company, WatchSettings } from '@sgg/shared'
-import { CATEGORY_LABEL, DEFAULT_SETTINGS, WATCH_PRODUCTS } from '@sgg/shared'
+import { CATEGORY_LABEL, DEFAULT_SETTINGS, FREQUENCY_OPTIONS, GRANULARITY_OPTIONS, WATCH_PRODUCTS } from '@sgg/shared'
 import { watchApi } from '../api'
 import { useWatchMe } from '../useWatchMe'
 import { CompanyStamp } from '../components/CompanyStamp'
@@ -39,7 +39,9 @@ function headline(c: Company): string {
   if (c.status.kind === 'backfilling') return 'Collecting snapshots…'
   if (c.status.kind === 'nice') return `No silent changes for ${daysSince(c.status.since)} days`
   if (!c.latest) return 'Changed'
-  return `${CATEGORY_LABEL[c.latest.category]}: ${c.latest.before} → ${c.latest.after}`
+  const { before, after, category } = c.latest
+  const hasBefore = before && before.trim() !== '—' && before.trim() !== '-'
+  return `${CATEGORY_LABEL[category]}: ${hasBefore ? `${before} → ` : ''}${after}`
 }
 
 export function WatchPage() {
@@ -48,11 +50,26 @@ export function WatchPage() {
   const [fresh, setFresh] = useState<string | null>(null)
   const [url, setUrl] = useState('')
   const [settings, setSettings] = useState<WatchSettings>(DEFAULT_SETTINGS)
+  const [showSettings, setShowSettings] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const [loadError, setLoadError] = useState(false)
+  const [loadAttempt, setLoadAttempt] = useState(0)
+
   useEffect(() => {
-    watchApi.list('mine').then((r) => setCompanies(r.companies))
+    let active = true
+    watchApi.list('mine').then(
+      ({ companies }) => { if (active) setCompanies(companies) },
+      () => { if (active) setLoadError(true) },
+    )
+    return () => { active = false }
+  }, [loadAttempt])
+
+  const loaded = companies !== null
+
+  useEffect(() => {
+    if (!loaded) return
     return watchApi.subscribe((e) => {
       if (e.type !== 'company') return
       setCompanies((list) => {
@@ -65,7 +82,7 @@ export function WatchPage() {
       })
       if (e.company.status.kind !== 'backfilling') setFresh(e.company.id)
     })
-  }, [])
+  }, [loaded])
 
   const add = async (ev: FormEvent) => {
     ev.preventDefault()
@@ -120,14 +137,41 @@ export function WatchPage() {
           Company website
         </label>
         <input id="watch-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Add a company: company.com" />
-        <button className="btn" type="submit" disabled={busy || !url.trim()}>
+        <button className="btn" type="submit" disabled={!loaded || busy || !url.trim()}>
           <Plus size={18} aria-hidden="true" /> {me?.watchlist ? 'Watch' : `Watch · ${WATCH_PRODUCTS.watchlist.price}`}
         </button>
       </form>
       <div className="watch-add-settings">
-        <WatchSettingsForm value={settings} onChange={setSettings} idPrefix="add" />
+        <button
+          type="button"
+          className="watch-settings-toggle"
+          onClick={() => setShowSettings((v) => !v)}
+          aria-expanded={showSettings}
+          aria-controls="add-settings"
+        >
+          <SlidersHorizontal size={15} aria-hidden="true" />
+          New companies: {FREQUENCY_OPTIONS.find((o) => o.value === settings.frequency)?.label.toLowerCase()} snapshots ·{' '}
+          {settings.range} months back · {GRANULARITY_OPTIONS.find((o) => o.value === settings.granularity)?.label.toLowerCase()}
+          <ChevronDown size={15} className={showSettings ? 'is-flipped' : ''} aria-hidden="true" />
+        </button>
+        {showSettings && (
+          <div id="add-settings" className="watch-settings-panel">
+            <WatchSettingsForm value={settings} onChange={setSettings} idPrefix="add" />
+          </div>
+        )}
       </div>
       {error && <p className="field-hint is-error">{error}</p>}
+
+      {loadError ? (
+        <div className="rows-empty">
+          <p role="alert">Couldn’t load your watchlist.</p>
+          <button type="button" className="btn btn-quiet" onClick={() => {
+            setLoadError(false)
+            setLoadAttempt((attempt) => attempt + 1)
+          }}>Try again</button>{' '}
+          <a className="btn btn-quiet" href="/watch?mock=1">Open demo</a>
+        </div>
+      ) : !loaded && <p className="rows-empty" role="status">Loading watchlist…</p>}
 
       <ul className="rows watch-rows">
         {sorted?.map((c) => (

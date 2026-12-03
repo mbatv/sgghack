@@ -18,17 +18,19 @@ export function WatchSettingsForm({
   value,
   onChange,
   idPrefix,
+  disabled = false,
 }: {
   value: WatchSettings
   onChange: (next: WatchSettings) => void
   idPrefix: string
+  disabled?: boolean
 }) {
   return (
     <div className="wsettings">
       {GROUPS.map((g) => {
         const current = g.options.find((o) => o.value === value[g.key])
         return (
-          <fieldset key={g.key} className="wsettings-group">
+          <fieldset key={g.key} className="wsettings-group" disabled={disabled}>
             <legend>{g.label}</legend>
             <div className="seg" role="radiogroup">
               {g.options.map((o) => {

@@ -44,8 +44,18 @@
 }
 
 .watch-row {
-  grid-template-columns: minmax(0, 1fr) auto auto 18px;
+  /* fixed columns so coverage strips and stamps line up row to row */
+  grid-template-columns: minmax(0, 1fr) 250px 170px 18px;
   text-decoration: none;
+}
+
+.watch-row .coverage {
+  justify-self: end;
+}
+
+.watch-row .cstamp {
+  justify-self: stretch;
+  min-width: 0;
 }
 
 .watch-domain {
@@ -63,6 +73,10 @@
 @media (max-width: 700px) {
   .watch-row {
     grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .watch-row .cstamp {
+    justify-self: end;
   }
 
   .watch-row .coverage,
@@ -247,7 +261,36 @@
 }
 
 .watch-add-settings {
-  margin: -8px 0 24px;
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  margin: -14px 0 24px;
+}
+
+.watch-settings-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 2px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: var(--step-small);
+  transition: color 150ms ease;
+}
+
+.watch-settings-toggle:hover {
+  color: var(--ink);
+}
+
+.watch-settings-toggle svg.is-flipped {
+  transform: rotate(180deg);
+}
+
+.watch-settings-panel {
+  padding: 16px 18px;
+  border-radius: var(--radius);
+  background: var(--surface);
 }
 
 .snap-log {
