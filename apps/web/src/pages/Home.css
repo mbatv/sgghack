@@ -15,25 +15,23 @@
 
 .hero-top {
   display: grid;
-  grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
-  gap: var(--split-gap);
-  align-items: end;
+  gap: 20px;
+  justify-items: start;
 }
 
 .hero-title {
-  font-size: clamp(2rem, 0.9rem + 4.8vw, 5.25rem);
+  font-size: clamp(2rem, 0.8rem + 2.7vw, 3.25rem);
 }
 
 .hero-sub {
   display: grid;
-  gap: 12px;
-  padding-bottom: 6px;
+  gap: 10px;
 }
 
 .hero-sub p:first-child {
   font-size: var(--step-body);
-  line-height: 1.5;
-  max-width: 44ch;
+  line-height: 1.55;
+  max-width: 46ch;
 }
 
 .hero-aside {
@@ -42,14 +40,14 @@
 
 .hero-split {
   display: grid;
-  grid-template-columns: var(--split);
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
   gap: var(--split-gap);
   align-items: start;
 }
 
 .hero-left {
   display: grid;
-  gap: 40px;
+  gap: 32px;
 }
 
 /* Upload form, stacked in the hero's left column */
@@ -96,8 +94,10 @@
 
 .hero-sources {
   display: grid;
-  gap: 16px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 40px;
   margin: 0;
+  padding-top: 28px;
 }
 
 .hero-sources dt {
@@ -175,10 +175,6 @@
   .hero-split,
   .report {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .hero-top {
-    gap: 20px;
   }
 
   .hero-sources {
