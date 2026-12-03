@@ -193,6 +193,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
     if row and "'linkedin'" not in row[0]:
         conn.executescript("""
             PRAGMA foreign_keys = OFF;
+            PRAGMA legacy_alter_table = ON;
             BEGIN;
             ALTER TABLE pages RENAME TO pages_old;
             CREATE TABLE pages (
@@ -211,8 +212,28 @@ def _migrate(conn: sqlite3.Connection) -> None:
                 SELECT id, company_id, kind, url, watch_uuid, monitor_id, monitor_secret, last_run_seen, backfilled_at FROM pages_old;
             DROP TABLE pages_old;
             COMMIT;
+            PRAGMA legacy_alter_table = OFF;
             PRAGMA foreign_keys = ON;
         """)
+    # Repair databases migrated before legacy_alter_table was set: SQLite had pointed other tables' foreign keys
+    # at pages_old, which no longer exists, so every write to them failed.
+    for table in ("events", "promises"):
+        row = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()
+        if row and "pages_old" in row[0]:
+            fixed = row[0].replace('"pages_old"', "pages").replace("pages_old", "pages")
+            cols = ", ".join(r[1] for r in conn.execute(f"PRAGMA table_info({table})").fetchall())
+            conn.executescript(f"""
+                PRAGMA foreign_keys = OFF;
+                PRAGMA legacy_alter_table = ON;
+                BEGIN;
+                ALTER TABLE {table} RENAME TO {table}_broken;
+                {fixed};
+                INSERT INTO {table} ({cols}) SELECT {cols} FROM {table}_broken;
+                DROP TABLE {table}_broken;
+                COMMIT;
+                PRAGMA legacy_alter_table = OFF;
+                PRAGMA foreign_keys = ON;
+            """)
     cols = {r[1] for r in conn.execute("PRAGMA table_info(companies)").fetchall()}
     if cols and "domain" not in cols:
         conn.execute("ALTER TABLE companies ADD COLUMN domain TEXT")

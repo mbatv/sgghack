@@ -373,3 +373,28 @@ def test_headcount_drops_and_slow_slides():
     assert ev == []
     ev = events_for_series("linkedin", series(emp(100), emp(60), emp(100), emp(100)))  # one odd read
     assert ev == []
+
+
+
+def test_migration_from_old_schema_keeps_rows_and_working_foreign_keys(tmp_path):
+    import sqlite3
+
+    from naughty_or_nice import db as dbmod
+
+    path = tmp_path / "old.db"
+    old = dbmod.SCHEMA.replace("'pricing', 'homepage', 'customers', 'linkedin', 'news'", "'pricing', 'homepage', 'customers'") \
+        .replace("    domain TEXT,\n    discovery_json TEXT,\n", "")
+    con = sqlite3.connect(path)
+    con.executescript(old)
+    con.execute("INSERT INTO companies (id, name, created_at) VALUES ('x', 'X', 'now')")
+    con.execute("INSERT INTO pages (company_id, kind, url) VALUES ('x', 'pricing', 'https://x.test/p')")
+    con.execute("INSERT INTO events (company_id, page_id, kind, event_type, label, reason, occurred_at, source, fingerprint, created_at) "
+                "VALUES ('x', 1, 'pricing', 'plan_added', 'neutral', 'r', 'now', 's', 'f1', 'now')")
+    con.commit(); con.close()
+    d = dbmod.Database(path)
+    assert d.one("SELECT COUNT(*) n FROM events")["n"] == 1
+    assert "pages_old" not in d.one("SELECT sql FROM sqlite_master WHERE name = 'events'")["sql"]
+    d.run("INSERT INTO pages (company_id, kind, url) VALUES ('x', 'linkedin', 'https://linkedin.com/company/x/')")
+    d.run("INSERT INTO events (company_id, page_id, kind, event_type, label, reason, occurred_at, source, fingerprint, created_at) "
+          "VALUES ('x', 2, 'linkedin', 'headcount_up', 'nice', 'r', 'now', 's', 'f2', 'now')")  # failed before the fix
+    assert d.one("SELECT COUNT(*) n FROM events")["n"] == 2

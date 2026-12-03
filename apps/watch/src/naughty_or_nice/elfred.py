@@ -80,7 +80,8 @@ NEW_KINDS = {
         "'coming soon'). This page was captured on {captured_at}: work out each deadline as a calendar date from that "
         "day (the end of the period: 'Q3 2025' is 2025-09-30, 'next month' is the last day of the following month). "
         "Leave out: marketing slogans and vision statements, things already done, offers and discounts, and claims by "
-        "other companies. If there are none, return an empty list."
+        "other companies. If there are none, return an empty list. Also give the date the page says it was published "
+        "(a press-release dateline or 'Posted on'), if it shows one."
     ),
 }
 for _p in (PROMPT_V1, PROMPT_V2):
@@ -229,8 +230,10 @@ def content_hash(content: str) -> str:
 
 async def extract_cached(db: Database, extractor: Extractor, kind: str, content: str, captured_at: str | None = None) -> ExtractionResult:
     sha = content_hash(content)
+    # Promise deadlines are worked out from the date the page was published or captured, so that date is part of the key.
+    version = EXTRACTOR_VERSION + (f"+p2@{captured_at[:10]}" if kind == "promises" and captured_at else "")
     row = db.one("SELECT facts_json, dropped_json, model FROM extractions WHERE sha256 = ? AND kind = ? AND version = ?",
-                 (sha, kind, EXTRACTOR_VERSION))
+                 (sha, kind, version))
     if row:
         return ExtractionResult(json.loads(row["facts_json"]), json.loads(row["dropped_json"]), row["model"], True)
     facts, dropped, model = (await extractor.extract(kind, content, captured_at) if captured_at
@@ -238,6 +241,6 @@ async def extract_cached(db: Database, extractor: Extractor, kind: str, content:
     db.run(
         "INSERT OR IGNORE INTO extractions (sha256, kind, version, facts_json, dropped_json, model, created_at) "
         "VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (sha, kind, EXTRACTOR_VERSION, json.dumps(facts), json.dumps(dropped), model, now_iso()),
+        (sha, kind, version, json.dumps(facts), json.dumps(dropped), model, now_iso()),
     )
     return ExtractionResult(facts, dropped, model, False)

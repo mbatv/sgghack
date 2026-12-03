@@ -86,6 +86,9 @@ def test_deadlines():
     assert resolve_deadline({"deadline": "2031-01-01"}, "2025-03-01T00:00:00Z") == (None, False)  # implausible
     assert resolve_deadline({"deadline": None, "deadline_text": "coming soon"}, "2025-03-01T00:00:00Z") == ("2025-08-28", True)
     assert resolve_deadline({"deadline": None, "deadline_text": None}, "2025-03-01T00:00:00Z") == (None, False)
+    # page captured in November about a deadline that names its year: kept
+    assert resolve_deadline({"deadline": "2024-03-31", "deadline_text": "late March 2024"}, "2024-11-09T00:00:00Z") == ("2024-03-31", False)
+    assert resolve_deadline({"deadline": "2024-03-31", "deadline_text": "late March"}, "2024-11-09T00:00:00Z") == (None, False)
 
 
 def test_decide_needs_real_quotes():

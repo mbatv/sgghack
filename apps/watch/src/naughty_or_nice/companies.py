@@ -115,6 +115,7 @@ async def refresh_promises(company_id: str) -> None:
 
     r = rt()
     try:
+        await promises.find_past_statements(r.db, r.tm, company_id, since=r.s.backfill_from[:10])
         await promises.collect(r.db, r.extractor, company_id)
         await promises.check(r.db, make_client(max_retries=3), r.s.anthropic_model, r.keenable, company_id)
     except Exception:

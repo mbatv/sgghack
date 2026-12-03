@@ -10,6 +10,7 @@ with the reason recorded, so a receipt never contains a fact the page doesn't su
 
 from __future__ import annotations
 
+import re
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -73,7 +74,13 @@ class Promise(BaseModel):
     category: Literal["launch", "feature", "expansion", "availability", "metric", "other"]
 
 
+class PageDate(BaseModel):
+    date: str = Field(description="YYYY-MM-DD")
+    quote: str = Field(description="Verbatim text from the page that shows the date, e.g. 'January 9, 2024' in a press-release dateline.")
+
+
 class PromisesExtraction(BaseModel):
+    published: PageDate | None = Field(default=None, description="The date this page says it was published (dateline, 'Posted on'), if shown; else null.")
     promises: list[Promise]
 
 
@@ -182,6 +189,10 @@ def verify(kind: str, extraction: BaseModel, content: str) -> tuple[list[dict], 
 
     elif kind == "promises":
         assert isinstance(extraction, PromisesExtraction)
+        pub = extraction.published
+        if pub is not None and re.fullmatch(r"\d{4}-\d{2}-\d{2}", pub.date or "") and quote_on_page(pub.quote, content) \
+                and pub.date[:4] in normalise(pub.quote):
+            kept.append({"key": "_published", "name": "published", "date": pub.date, "quote": pub.quote})
         for pr in extraction.promises:
             fact = pr.model_dump()
             fact["key"] = name_key(pr.what)[:80]

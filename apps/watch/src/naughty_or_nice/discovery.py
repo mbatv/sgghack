@@ -28,7 +28,7 @@ AGGREGATORS = {
 PATHS = {
     "pricing": ["/pricing", "/plans", "/pricing/", "/price"],
     "customers": ["/customers", "/case-studies", "/success-stories", "/stories", "/customer-stories"],
-    "news": ["/changelog", "/blog", "/news", "/updates", "/press"],
+    "news": ["/changelog", "/newsroom", "/blog", "/news", "/updates", "/press"],
 }
 SITE_QUERIES = {"pricing": "pricing plans", "customers": "customers case studies", "news": "changelog blog announcements"}
 SITE_PATTERNS = {"pricing": r"/(pricing|plans?)\b", "customers": r"/(customers?|case-stud|stories)", "news": r"/(changelog|blog|news|updates|press)"}
