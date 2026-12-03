@@ -1,0 +1,124 @@
+import { useMemo, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { ArrowLeft, Check, Link2 } from 'lucide-react'
+import type { ClaimStatus } from '@sgg/shared'
+import { useScan } from '../api/useScan'
+import { useCopy } from '../copy'
+import { StageLine } from '../components/StageLine'
+import { ClaimRow } from '../components/ClaimRow'
+import { VerdictPanel } from '../components/VerdictPanel'
+import { HistoryPanel } from '../components/HistoryPanel'
+import { Comparables } from '../components/Comparables'
+import './Scan.css'
+
+type Filter = 'all' | Exclude<ClaimStatus, 'pending'>
+
+export function Scan() {
+  const { id = '' } = useParams()
+  const scan = useScan(id)
+  const copy = useCopy()
+  const [filter, setFilter] = useState<Filter>('all')
+  const [openId, setOpenId] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
+
+  const visible = useMemo(
+    () => (filter === 'all' ? scan.claims : scan.claims.filter((c) => c.status === filter)),
+    [scan.claims, filter],
+  )
+
+  const share = async () => {
+    try {
+      await navigator.clipboard.writeText(location.href)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1600)
+    } catch {
+      // clipboard blocked: nothing to do
+    }
+  }
+
+  const filters: { id: Filter; label: string }[] = [
+    { id: 'all', label: 'All' },
+    { id: 'contradicted', label: copy.status.contradicted },
+    { id: 'unverified', label: copy.status.unverified },
+    { id: 'supported', label: copy.status.supported },
+  ]
+
+  if (scan.status === 'failed') {
+    return (
+      <main className="scan wrap">
+        <section className="scan-failed">
+          <h1 className="display">The scan stopped</h1>
+          <p>{scan.error?.message}</p>
+          <p>{scan.error?.refunded ? 'Your credit has been refunded.' : 'If a credit was used, it will be refunded.'}</p>
+          <Link className="btn" to="/">
+            <ArrowLeft size={18} aria-hidden="true" /> Try again
+          </Link>
+        </section>
+      </main>
+    )
+  }
+
+  return (
+    <main className="scan wrap">
+      <header className="scan-head">
+        <div className="scan-title">
+          <h1 className="display">{scan.company ?? 'Reading the deck'}</h1>
+          {scan.url && (
+            <a className="scan-url" href={scan.url} target="_blank" rel="noreferrer">
+              {scan.url.replace(/^https?:\/\//, '')}
+            </a>
+          )}
+        </div>
+        <div className="scan-actions">
+          <StageLine stage={scan.stage} done={scan.status === 'done'} />
+          <button className="btn btn-quiet btn-small" onClick={share} disabled={scan.status !== 'done'}>
+            {copied ? <Check size={16} aria-hidden="true" /> : <Link2 size={16} aria-hidden="true" />}
+            {copied ? 'Link copied' : 'Share report'}
+          </button>
+        </div>
+      </header>
+
+      <div className="scan-grid">
+        <section className="claims" aria-labelledby="claims-title">
+          <div className="claims-head">
+            <h2 id="claims-title" className="panel-title">
+              Claims from the deck
+            </h2>
+            <div className="filters" role="group" aria-label="Filter claims">
+              {filters.map((f) => (
+                <button
+                  key={f.id}
+                  className={`filter${filter === f.id ? ' is-active' : ''}`}
+                  aria-pressed={filter === f.id}
+                  onClick={() => setFilter(f.id)}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <ul className="rows">
+            {visible.map((c) => (
+              <ClaimRow
+                key={c.id}
+                claim={c}
+                open={openId === c.id}
+                onToggle={() => setOpenId((o) => (o === c.id ? null : c.id))}
+              />
+            ))}
+          </ul>
+          {scan.claims.length === 0 && <p className="rows-empty">{copy.scanning}</p>}
+          {scan.claims.length > 0 && visible.length === 0 && <p className="rows-empty">No claims in this group.</p>}
+        </section>
+
+        <aside className="side">
+          <VerdictPanel claims={scan.claims} verdict={scan.verdict} />
+          <HistoryPanel history={scan.history} stage={scan.stage} />
+        </aside>
+      </div>
+
+      {scan.comparables && scan.comparables.length > 0 && <Comparables rows={scan.comparables} />}
+    </main>
+  )
+}

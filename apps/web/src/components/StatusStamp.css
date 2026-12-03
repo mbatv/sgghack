@@ -31,3 +31,30 @@
   background: var(--check);
   color: var(--check-ink);
 }
+
+.stamp-slot {
+  display: inline-flex;
+  justify-content: flex-end;
+}
+
+.stamp-pending::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: stamp-pulse 1s ease-in-out infinite;
+}
+
+@keyframes stamp-pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stamp-pending::before {
+    animation: none;
+  }
+}

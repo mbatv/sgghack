@@ -3,6 +3,7 @@ import { ArrowRight } from 'lucide-react'
 import type { Product } from '@sgg/shared'
 import { PRODUCTS } from '@sgg/shared'
 import { api } from '../api/client'
+import { useCredits } from '../credits'
 import './PlanTiles.css'
 
 const PLANS: { id: Product; who: string; includes: string[] }[] = [
@@ -23,7 +24,8 @@ const PLANS: { id: Product; who: string; includes: string[] }[] = [
   },
 ]
 
-export function PlanTiles() {
+export function PlanTiles({ compact = false }: { compact?: boolean }) {
+  const { credits } = useCredits()
   const [busy, setBusy] = useState<Product | null>(null)
   const [error, setError] = useState(false)
 
@@ -31,6 +33,12 @@ export function PlanTiles() {
     setBusy(p)
     setError(false)
     try {
+      // Remembered so /success can tell when the webhook has added the new credits.
+      try {
+        sessionStorage.setItem('nn.creditsBefore', String(credits ?? 0))
+      } catch {
+        // ignore
+      }
       const { checkoutUrl } = await api.checkout(p)
       window.location.assign(checkoutUrl)
     } catch {
@@ -40,7 +48,7 @@ export function PlanTiles() {
   }
 
   return (
-    <div className="plans-wrap">
+    <div className={`plans-wrap${compact ? ' is-compact' : ''}`}>
       <div className="plans">
         {PLANS.map((p, i) => {
           const prod = PRODUCTS[p.id]

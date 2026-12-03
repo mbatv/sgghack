@@ -4,6 +4,10 @@ import './Dropzone.css'
 
 const MAX_MB = 25
 
+function formatSize(bytes: number): string {
+  return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
+}
+
 export function Dropzone({ file, onFile }: { file: File | null; onFile: (f: File | null) => void }) {
   const input = useRef<HTMLInputElement>(null)
   const [over, setOver] = useState(false)
@@ -47,7 +51,7 @@ export function Dropzone({ file, onFile }: { file: File | null; onFile: (f: File
         {file ? (
           <span className="dropzone-text">
             <strong>{file.name}</strong>
-            <span className="num">{(file.size / 1024 / 1024).toFixed(1)} MB · click to change</span>
+            <span className="num">{formatSize(file.size)} · click to change</span>
           </span>
         ) : (
           <span className="dropzone-text">

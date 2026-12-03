@@ -108,3 +108,14 @@
     min-height: 0;
   }
 }
+
+.is-compact .plan-1,
+.is-compact .plan-2,
+.is-compact .plan-3 {
+  min-height: 0;
+  height: 100%;
+}
+
+.is-compact .plans {
+  align-items: stretch;
+}

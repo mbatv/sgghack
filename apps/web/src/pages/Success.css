@@ -1,0 +1,25 @@
+.success {
+  position: relative;
+  z-index: 1;
+}
+
+.success-body {
+  display: grid;
+  gap: 20px;
+  justify-items: start;
+  padding-block: clamp(64px, 16svh, 180px);
+}
+
+.success-body h1 {
+  font-size: var(--step-head);
+}
+
+.success-body p {
+  font-size: var(--step-lead);
+}
+
+.success-count .num {
+  font-family: var(--font-display);
+  font-weight: 800;
+  color: var(--accent);
+}

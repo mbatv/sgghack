@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { ThemeProvider, useTheme } from './theme/ThemeProvider'
 import { CreditsProvider } from './credits'
@@ -6,19 +6,26 @@ import { Snowfall } from './theme/Snowfall'
 import { Aurora } from './theme/Aurora'
 import { TopBar } from './components/TopBar'
 import { Home } from './pages/Home'
+import { Scan } from './pages/Scan'
+import { Success } from './pages/Success'
+import { PricingModal } from './components/PricingModal'
 
 function Shell() {
   const { skin, theme } = useTheme()
-  const [, setPricingOpen] = useState(false)
+  const [pricing, setPricing] = useState<{ open: boolean; reason?: string }>({ open: false })
+  const closePricing = useCallback(() => setPricing({ open: false }), [])
 
   return (
     <>
       {skin === 'xmas' && theme === 'dark' && <Aurora />}
       {skin === 'xmas' && <Snowfall key={theme} />}
-      <TopBar onBuy={() => setPricingOpen(true)} />
+      <TopBar onBuy={() => setPricing({ open: true })} />
       <Routes>
-        <Route path="/" element={<Home onNeedCredits={() => setPricingOpen(true)} />} />
+        <Route path="/" element={<Home onNeedCredits={() => setPricing({ open: true, reason: 'You’re out of reports. Pick a pack to run this one.' })} />} />
+        <Route path="/scan/:id" element={<Scan />} />
+        <Route path="/success" element={<Success />} />
       </Routes>
+      <PricingModal open={pricing.open} reason={pricing.reason} onClose={closePricing} />
     </>
   )
 }

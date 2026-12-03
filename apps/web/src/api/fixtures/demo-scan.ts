@@ -12,15 +12,15 @@ export const demoScan: Scan = {
       text: '40 enterprise customers across Europe',
       reasoning: 'The customers page listed 40 logos in December 2025 but shows 12 today. No announcement explains the drop.',
       sources: [
-        { url: 'https://sledway.example/customers', title: 'Sledway customers page (today)', quote: '12 logos shown under "Trusted by"', date: '2026-12-03' },
-        { url: 'https://archive.example/2025/sledway.example/customers', title: 'Customers page, Dec 2025 snapshot', quote: '40 logos shown under "Trusted by"', date: '2025-12-01' },
+        { url: 'https://sledway.example/customers', title: 'Sledway customers page (today)', quote: '12 logos shown under ‘Trusted by’', date: '2026-12-03' },
+        { url: 'https://archive.example/2025/sledway.example/customers', title: 'Customers page, Dec 2025 snapshot', quote: '40 logos shown under ‘Trusted by’', date: '2025-12-01' },
       ],
     },
     {
       id: 'c2', type: 'traction', page: 5, status: 'supported',
       text: '€1.2M ARR, growing 18% month on month',
       reasoning: 'ARR figure matches a founder interview from October; growth rate is not independently confirmed but is consistent.',
-      sources: [{ url: 'https://news.example/sledway-interview', title: 'Interview with Sledway CEO', quote: '"We crossed €1.2M in annual recurring revenue this autumn."', date: '2026-10-14' }],
+      sources: [{ url: 'https://news.example/sledway-interview', title: 'Interview with Sledway CEO', quote: 'We crossed €1.2M in annual recurring revenue this autumn.', date: '2026-10-14' }],
     },
     {
       id: 'c3', type: 'funding', page: 12, status: 'supported',
