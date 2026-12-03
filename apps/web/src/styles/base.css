@@ -12,6 +12,7 @@ html {
 
 body {
   margin: 0;
+  overflow-x: clip; /* decorative layers must never cause sideways scroll */
   min-height: 100svh;
   background: var(--bg);
   color: var(--ink);

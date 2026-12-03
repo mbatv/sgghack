@@ -1,10 +1,13 @@
 import { useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
 import { motion } from 'motion/react'
 import { api } from '../api/client'
 import { useCredits } from '../credits'
+import { WATCH_PRODUCTS } from '@sgg/shared'
 import { useCopy } from '../copy'
+import { useTheme } from '../theme/ThemeProvider'
+import { FooterForest } from '../theme/ChristmasDecor'
 import { Dropzone } from '../components/Dropzone'
 import { HistoryScrub } from '../components/HistoryScrub'
 import { AgentConsole } from '../components/AgentConsole'
@@ -48,6 +51,7 @@ function normaliseUrl(v: string): string | null {
 
 export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
   const navigate = useNavigate()
+  const { skin } = useTheme()
   const copy = useCopy()
   const { refresh } = useCredits()
   const [file, setFile] = useState<File | null>(null)
@@ -81,20 +85,21 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
   return (
     <main className="home">
       <section className="hero wrap">
-        <div className="hero-top">
-          <motion.h1 className="hero-title display" variants={rise} initial="hidden" animate="show" custom={0}>
-            Due diligence in minutes
-          </motion.h1>
-          <motion.div className="hero-sub" variants={rise} initial="hidden" animate="show" custom={1}>
-            <p>
-              Elfred reads a pitch deck and checks every claim against the web, the company’s own site history and
-              its competitors. Each finding links to its source.
-            </p>
-            {copy.aside && <p className="hero-aside">{copy.aside}</p>}
-          </motion.div>
-        </div>
         <div className="hero-split">
           <div className="hero-left">
+            <div className="hero-top">
+              <motion.h1 className="hero-title display" variants={rise} initial="hidden" animate="show" custom={0}>
+                Due diligence <br />
+                in minutes
+              </motion.h1>
+              <motion.div className="hero-sub" variants={rise} initial="hidden" animate="show" custom={1}>
+                <p>
+                  Elfred reads a pitch deck and checks every claim against the web, the company’s own site history and
+                  its competitors. Each finding links to its source.
+                </p>
+                {copy.aside && <p className="hero-aside">{copy.aside}</p>}
+              </motion.div>
+            </div>
             <motion.form className="scan-form" onSubmit={submit} variants={rise} initial="hidden" animate="show" custom={2}>
               <Dropzone file={file} onFile={setFile} />
               <div className="url-field">
@@ -122,25 +127,25 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
                 <p className="field-hint">{error ?? 'Uses 1 report credit'}</p>
               </div>
             </motion.form>
-            <motion.dl className="hero-sources" variants={rise} initial="hidden" animate="show" custom={3}>
-              <div>
-                <dt>Sources</dt>
-                <dd>Pitch deck, web search, company website, Time Machine archive, people profiles, funding data</dd>
-              </div>
-              <div>
-                <dt>Under the hood</dt>
-                <dd>Keenable search, fetch and Time Machine. Claude for reading and reasoning.</dd>
-              </div>
-              <div>
-                <dt>Typical run</dt>
-                <dd>15–40 claims, about 2 minutes, every finding linked</dd>
-              </div>
-            </motion.dl>
           </div>
           <motion.div className="hero-right" variants={rise} initial="hidden" animate="show" custom={2}>
             <AgentConsole />
           </motion.div>
         </div>
+        <motion.dl className="hero-sources" variants={rise} initial="hidden" animate="show" custom={3}>
+          <div>
+            <dt>Sources</dt>
+            <dd>Pitch deck, web search, company website, Time Machine archive, people profiles, funding data</dd>
+          </div>
+          <div>
+            <dt>Under the hood</dt>
+            <dd>Keenable search, fetch and Time Machine. Claude for reading and reasoning.</dd>
+          </div>
+          <div>
+            <dt>Typical run</dt>
+            <dd>15–40 claims, about 2 minutes, every finding linked</dd>
+          </div>
+        </motion.dl>
       </section>
 
       <HistoryScrub />
@@ -164,9 +169,19 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
           Pay per report
         </h2>
         <PlanTiles />
+        <Link to="/watch" className="watch-band">
+          <span className="watch-band-title">Keep watching</span>
+          <span className="watch-band-text">
+            Add a company to your Watchlist after a report. Elfred re-checks its pricing, positioning and customers pages and
+            tells you when they change. {WATCH_PRODUCTS.watchlist.price}, up to 25 companies. Signed receipts{' '}
+            {WATCH_PRODUCTS.receipts.price} for {WATCH_PRODUCTS.receipts.note.split(' ')[0]}.
+          </span>
+          <ArrowRight size={20} aria-hidden="true" />
+        </Link>
       </section>
 
       <footer className="footer wrap">
+        {skin === 'xmas' && <FooterForest />}
         <p className="footer-brand display">{copy.brand}</p>
         <p className="footer-meta">
           Search, page history and comparables by Keenable. Payments by CREEM. Built at Arctic Express, December 2026.

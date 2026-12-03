@@ -4,12 +4,17 @@ import { ThemeProvider, useTheme } from './theme/ThemeProvider'
 import { CreditsProvider } from './credits'
 import { Snowfall } from './theme/Snowfall'
 import { Aurora } from './theme/Aurora'
+import { StringLights } from './theme/ChristmasDecor'
 import { TopBar } from './components/TopBar'
 import { Home } from './pages/Home'
 import { Scan } from './pages/Scan'
 import { Success } from './pages/Success'
 import { Live } from './pages/Live'
 import { PricingModal } from './components/PricingModal'
+import { WatchPage } from './watch/pages/WatchPage'
+import { WatchCompany } from './watch/pages/WatchCompany'
+import { ReceiptPage } from './watch/pages/ReceiptPage'
+import { DemoShop } from './watch/pages/DemoShop'
 
 function Shell() {
   const { skin, theme } = useTheme()
@@ -21,10 +26,15 @@ function Shell() {
       {skin === 'xmas' && theme === 'dark' && <Aurora />}
       {skin === 'xmas' && <Snowfall key={theme} />}
       <TopBar onBuy={() => setPricing({ open: true })} />
+      {skin === 'xmas' && <StringLights />}
       <Routes>
         <Route path="/" element={<Home onNeedCredits={() => setPricing({ open: true, reason: 'You’re out of reports. Pick a pack to run this one.' })} />} />
         <Route path="/scan/:id" element={<Scan />} />
         <Route path="/success" element={<Success />} />
+        <Route path="/watch" element={<WatchPage />} />
+        <Route path="/watch/:id" element={<WatchCompany />} />
+        <Route path="/receipt/:id" element={<ReceiptPage />} />
+        <Route path="/shop" element={<DemoShop />} />
         <Route
           path="/live"
           element={<Live onNeedCredits={() => setPricing({ open: true, reason: 'Live mode needs a live meeting pass.' })} />}

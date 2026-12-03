@@ -14,7 +14,7 @@
 
 .aurora {
   position: absolute;
-  inset: -10% -10% auto;
+  inset: 0 0 auto;
   height: 80svh;
   pointer-events: none;
   z-index: 0;
