@@ -1,13 +1,13 @@
 import type { ClaimStatus, VerdictLabel } from '@sgg/shared'
 import { useTheme } from './theme/ThemeProvider'
 
-// Product name used in plain mode. Christmas mode calls it "Naughty or Nice".
-export const PRODUCT_NAME = 'Vetted'
+export const PRODUCT_NAME = 'Elfred'
+export const TAGLINE = 'Your due-diligence elf. Checks every claim, twice.'
 
 // Same product in both skins. Plain speaks VC; Christmas keeps the facts and adds the joke in the labels.
 const PLAIN = {
   brand: PRODUCT_NAME,
-  aside: null as string | null,
+  aside: TAGLINE as string | null,
   status: {
     pending: 'Checking',
     supported: 'Verified',
@@ -23,8 +23,8 @@ const PLAIN = {
 }
 
 const XMAS: typeof PLAIN = {
-  brand: 'Naughty or Nice',
-  aside: 'Santa checks his list twice. Investors usually check a deck once.',
+  brand: PRODUCT_NAME,
+  aside: TAGLINE,
   status: {
     pending: 'Checking',
     supported: 'Nice',
