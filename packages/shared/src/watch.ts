@@ -193,7 +193,17 @@ export type WatchProduct = 'watchlist' | 'receipts'
 
 export const WATCH_PRODUCTS: Record<WatchProduct, { name: string; price: string; note: string }> = {
   watchlist: { name: 'Watchlist', price: '€29 / month', note: 'Up to 25 companies of your own' },
-  receipts: { name: 'Receipt pack', price: '€9', note: '10 receipts' }, // price TBD with the team
+  receipts: { name: 'Receipt pack', price: '€9', note: '10 receipts' },
+}
+
+// A website check bought together with the watchlist. The engine adds the company after payment; if no website
+// exists for the name it refunds that payment and cancels that subscription. `message` is what to show the buyer.
+export interface PendingAdd {
+  orderId: string
+  query: string
+  status: 'pending' | 'working' | 'refunding' | 'added' | 'failed' | 'refunded' | 'refund_failed' | 'refund_unknown'
+  companyId: string | null
+  message: string | null
 }
 
 // Live updates on the Changes screen and the demo flip, over SSE from GET /api/changes/events.
@@ -213,11 +223,13 @@ export type WatchEvent =
 // POST /api/receipts { eventId }     -> Receipt | 402 { error: 'no_credits' } | 404 { error: 'no_snapshot', refunded: true }
 // GET  /api/receipts/:id             -> Receipt
 // POST /api/watchlist { url }        -> { company: Company } (status backfilling) | 402 { error: 'no_plan' }
-// GET  /api/me                       -> { credits: number, watchlist: boolean }  (credits = receipt credits)
+//                                       | 409 { error: 'watchlist_full' } | 429 { error: 'daily_limit' }
+// GET  /api/me                       -> { credits, receiptCredits, liveCredits, watchlist, pendingAdd: PendingAdd | null }
+//                                       (credits = deck checks, receiptCredits = receipts: separate balances)
 // POST /api/watch { scanId, settings? }  -> { company: Company } watch the company behind a deck report
 // POST /api/watchlist { url, settings? } (settings optional; DEFAULT_SETTINGS otherwise)
 // PUT  /api/companies/:id/settings WatchSettings -> { company: Company }
-// POST /api/checkout { product: WatchProduct } -> { checkoutUrl }
+// POST /api/checkout { product: WatchProduct, pendingAdd?: string } -> { checkoutUrl }  (pendingAdd: watchlist only)
 // Demo shop (ours, editable on stage):
 // GET  /api/demo-shop                -> { url, plans: PricingPlan[] }
 // POST /api/demo-shop/price { plan, price } -> 204

@@ -107,6 +107,7 @@ def score_candidates(name: str, results: list[tuple[str, str]]) -> list[Candidat
 class Discoverer:
     def __init__(self, keenable, tm, *, chooser=None, since: str = "2025-01-01T00:00:00Z"):
         self.k, self.tm, self.chooser, self.since = keenable, tm, chooser, since
+        self.search_failed = False
 
     async def _search(self, query: str, **kw) -> list[tuple[str, str]]:
         try:
@@ -114,6 +115,7 @@ class Discoverer:
             return [(x.url, x.title or "") for x in r.results]
         except Exception as exc:
             logger.warning(f"search {query!r}: {exc}")
+            self.search_failed = True
             return []
 
     async def find_domain(self, name: str, notes: list[str]) -> tuple[str | None, list[Candidate]]:

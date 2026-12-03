@@ -10,11 +10,13 @@ Money rules:
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import json
 import secrets
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from creem import AsyncCreem, CreemAPIError
@@ -37,6 +39,16 @@ WEB_PRODUCTS = {
     "live": ("Live meeting", 4900, 1),
 }
 ENV_NAME = "NAUGHTY_OR_NICE_API_KEY"
+# A product's price can't change in place: a new version is a new CREEM product. Receipts v2 = €9 (v1 was €5); the old
+# id is still recognised so a v1 checkout that completes later is fulfilled.
+PRODUCT_VERSIONS = {RECEIPT_PRODUCT: 2}
+PENDING_ADD_STALE = timedelta(minutes=15)  # longer than discovery's 240 s timeout
+_background: set[asyncio.Task] = set()  # keeps fire-and-forget tasks alive until they finish
+
+
+def product_setting(kind: str) -> str:
+    v = PRODUCT_VERSIONS.get(kind, 1)
+    return f"creem_product_{kind}" if v == 1 else f"creem_product_{kind}_v{v}"
 
 
 class BillingError(Exception):
@@ -79,7 +91,7 @@ class Billing:
                 name=f"Receipt pack ({self.s.receipts_per_pack} receipts)",
                 description=f"{self.s.receipts_per_pack} signed receipts: the dated, quoted record of what a company page "
                             "said, from Keenable Time Machine. One credit per receipt; no snapshot, no charge.",
-                price=500, currency="EUR", billing_type="onetime", tax_category="saas",
+                price=900, currency="EUR", billing_type="onetime", tax_category="saas",
             ),
             WATCHLIST_PRODUCT: dict(
                 name="Naughty or Nice watchlist",
@@ -95,7 +107,7 @@ class Billing:
         out: dict[str, str] = {}
         for kind in kinds or tuple(specs):
             spec = specs[kind]
-            existing = self.db.get_setting(f"creem_product_{kind}")
+            existing = self.db.get_setting(product_setting(kind))
             if existing:
                 out[kind] = existing
                 continue
@@ -103,20 +115,20 @@ class Billing:
                 spec = {**spec, "default_success_url": f"{self.s.public_base_url}/non/checkout/return"}
             product = await self.creem.products.create(
                 spec,
-                idempotency_key=f"non-product-{kind}-v1",
+                idempotency_key=f"non-product-{kind}-v{PRODUCT_VERSIONS.get(kind, 1)}",
             )
-            self.db.set_setting(f"creem_product_{kind}", product["id"])
+            self.db.set_setting(product_setting(kind), product["id"])
             out[kind] = product["id"]
         return out
 
     def product_kind(self, product_id: str) -> str | None:
         for kind in (RECEIPT_PRODUCT, WATCHLIST_PRODUCT, *WEB_PRODUCTS):
-            if self.db.get_setting(f"creem_product_{kind}") == product_id:
+            if product_id in (self.db.get_setting(product_setting(kind)), self.db.get_setting(f"creem_product_{kind}")):
                 return kind
         return None
 
     async def create_checkout(self, kind: str, *, metadata: dict | None = None, success_url: str | None = None) -> str:
-        product_id = self.db.get_setting(f"creem_product_{kind}")
+        product_id = self.db.get_setting(product_setting(kind))
         if not product_id and kind in WEB_PRODUCTS:
             product_id = (await self.ensure_products((kind,)))[kind]
         if not product_id:
@@ -197,19 +209,39 @@ class Billing:
         kind = self.product_kind(product_id)
         if kind is None:
             raise BillingError(400, "unknown_product", "That product is not sold here.")
-        web_uid = (checkout.get("metadata") or {}).get("uid")
+        metadata = checkout.get("metadata") or {}
+        web_uid = metadata.get("uid")
+        pending_add = None
+        if web_uid and kind == WATCHLIST_PRODUCT and isinstance(metadata.get("pendingAdd"), str):
+            sub = checkout.get("subscription")
+            pending_add = {"query": metadata["pendingAdd"][:253],
+                           "transaction_id": order.get("transaction") if isinstance(order, dict) else None,
+                           "subscription_id": sub.get("id") if isinstance(sub, dict) else sub}
         return await self._grant_order(order_id=order_id, checkout_id=checkout_id, customer_id=customer_id,
                                        product_id=product_id, kind=kind, units=units,
-                                       subscription=checkout.get("subscription"), web_uid=web_uid)
+                                       subscription=checkout.get("subscription"), web_uid=web_uid,
+                                       pending_add=pending_add)
 
     async def _grant_order(self, *, order_id: str, checkout_id: str | None, customer_id: str, product_id: str,
                            kind: str, units: int, subscription: Any = None, grant_id: str | None = None,
-                           web_uid: str | None = None) -> dict:
+                           web_uid: str | None = None, pending_add: dict | None = None) -> dict:
+        prev = None  # the customer's entitlement before this order, restored if this order is refunded
         with self.db.tx() as conn:
             conn.execute(
                 "INSERT OR IGNORE INTO orders (order_id, checkout_id, customer_id, product_id, product_kind, units) VALUES (?, ?, ?, ?, ?, ?)",
                 (order_id, checkout_id, customer_id, product_id, kind, units),
             )
+            first = conn.execute("SELECT fulfilled_at FROM orders WHERE order_id = ?", (order_id,)).fetchone()["fulfilled_at"] is None
+            if kind == WATCHLIST_PRODUCT and first:  # only once: a replayed return page must not undo a refund
+                sub_id = subscription.get("id") if isinstance(subscription, dict) else subscription
+                prev = conn.execute("SELECT watchlist_until, subscription_id FROM entitlements WHERE customer_id = ? "
+                                    "AND subscription_id IS NOT ?", (customer_id, sub_id)).fetchone()
+                period_end = subscription.get("current_period_end_date") if isinstance(subscription, dict) else None
+                conn.execute(
+                    "INSERT INTO entitlements (customer_id, watchlist_until, subscription_id) VALUES (?, ?, ?) "
+                    "ON CONFLICT(customer_id) DO UPDATE SET watchlist_until = excluded.watchlist_until, subscription_id = excluded.subscription_id",
+                    (customer_id, period_end or "9999-12-31T00:00:00Z", sub_id),
+                )
         account_id = await self.ensure_account(customer_id) if kind not in WEB_PRODUCTS else None
         credits_txn = None
         if kind == RECEIPT_PRODUCT:
@@ -218,15 +250,6 @@ class Billing:
                 idempotency_key=f"non-order-{order_id}",
             )
             credits_txn = txn.get("id")
-        elif kind == WATCHLIST_PRODUCT:
-            period_end = None
-            if isinstance(subscription, dict):
-                period_end = subscription.get("current_period_end_date")
-            self.db.run(
-                "INSERT INTO entitlements (customer_id, watchlist_until, subscription_id) VALUES (?, ?, ?) "
-                "ON CONFLICT(customer_id) DO UPDATE SET watchlist_until = excluded.watchlist_until, subscription_id = excluded.subscription_id",
-                (customer_id, period_end or "9999-12-31T00:00:00Z", subscription.get("id") if isinstance(subscription, dict) else subscription),
-            )
 
         raw_key = None
         with self.db.tx() as conn:
@@ -250,8 +273,120 @@ class Billing:
                 if web_uid:
                     from .contract import grant_web_purchase
 
-                    grant_web_purchase(conn, str(web_uid)[:80], kind, units, self.s.receipts_per_pack)
+                    uid_ = str(web_uid)[:80]
+                    if pending_add:
+                        was = conn.execute("SELECT watchlist, plan_customer_id FROM web_users WHERE uid = ?", (uid_,)).fetchone()
+                        conn.execute(
+                            "INSERT OR IGNORE INTO pending_adds (order_id, uid, query, customer_id, transaction_id, subscription_id, "
+                            "prev_watchlist, prev_plan_customer_id, prev_until, prev_subscription_id, created_at, updated_at) "
+                            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                            (order_id, uid_, pending_add["query"], customer_id, pending_add["transaction_id"],
+                             pending_add["subscription_id"], was["watchlist"] if was else 0, was["plan_customer_id"] if was else None,
+                             prev["watchlist_until"] if prev else None, prev["subscription_id"] if prev else None,
+                             now_iso(), now_iso()))
+                    grant_web_purchase(conn, uid_, kind, units, self.s.receipts_per_pack, customer_id=customer_id)
+        if pending_add:  # discovery can take minutes: never inside the webhook's time budget
+            task = asyncio.get_running_loop().create_task(self.finish_pending_add(order_id))
+            _background.add(task)
+            task.add_done_callback(_background.discard)
         return {"order_id": order_id, "kind": kind, "customer_id": customer_id, "account_id": account_id}
+
+    # ---- website check bought with the watchlist ----------------------------------------------------
+
+    async def finish_pending_add(self, order_id: str) -> None:
+        """Add the company the buyer asked for. Only "no website found" refunds and cancels this purchase."""
+        from .companies import CompanyNotFound, DailyLimit, ensure_company
+        from .contract import add_own
+
+        stale = (datetime.now(UTC) - PENDING_ADD_STALE).strftime("%Y-%m-%dT%H:%M:%SZ")
+        with self.db.tx() as conn:  # claim it, so the webhook task and the poller never both run it
+            row = conn.execute("SELECT * FROM pending_adds WHERE order_id = ? AND (status = 'pending' OR "
+                               "(status = 'working' AND updated_at < ?))", (order_id, stale)).fetchone()
+            if row is None:
+                return
+            conn.execute("UPDATE pending_adds SET status = 'working', updated_at = ? WHERE order_id = ?", (now_iso(), order_id))
+        query = row["query"]
+        try:
+            company_id = await asyncio.to_thread(ensure_company, query)
+        except CompanyNotFound:
+            await self._refund_pending_add(row)
+            return
+        except Exception as exc:  # timeouts, outages, the daily cap: not "no website", so no refund
+            logger.warning(f"pending add {order_id}: {exc!r}")
+            why = f" {exc}" if isinstance(exc, DailyLimit) else ""
+            self._set_pending(order_id, "failed", f"We couldn't add {query} right now.{why} Your watchlist is active: "
+                                                  "add it again from the watchlist page.")
+            return
+        with self.db.tx() as conn:
+            add_own(conn, row["uid"], company_id)
+            conn.execute("UPDATE pending_adds SET status = 'added', company_id = ?, message = ?, updated_at = ? WHERE order_id = ?",
+                         (company_id, f"{query} is on your watchlist. Elfred tells you when it changes.", now_iso(), order_id))
+
+    def _set_pending(self, order_id: str, status: str, message: str) -> None:
+        self.db.run("UPDATE pending_adds SET status = ?, message = ?, updated_at = ? WHERE order_id = ?",
+                    (status, message, now_iso(), order_id))
+
+    async def _refund_pending_add(self, row) -> None:
+        order_id, query = row["order_id"], row["query"]
+        with self.db.tx() as conn:  # one refund attempt per order, ever: CREEM refunds the full remaining amount
+            if conn.execute("UPDATE pending_adds SET status = 'refunding', updated_at = ? WHERE order_id = ? AND status = 'working'",
+                            (now_iso(), order_id)).rowcount == 0:
+                return
+        lead = f"We couldn't find a website for {query}."
+        try:
+            if not row["transaction_id"]:
+                raise RuntimeError("the payment has no transaction id")
+            refund = await self.creem.refunds.create(transaction_id=row["transaction_id"])
+            status = (refund or {}).get("status") or "pending"
+            if status in ("failed", "canceled"):
+                raise RuntimeError(f"CREEM answered {status}")
+        except Exception:
+            logger.exception(f"refund for order {order_id} failed")
+            self._set_pending(order_id, "refund_failed",
+                              f"{lead} The automatic refund did not go through, so your watchlist stays active. "
+                              "Contact us and we'll refund you by hand.")
+            return
+        if status not in ("succeeded", "pending"):  # e.g. requiresAction: started, not done; keep the plan
+            self._set_pending(order_id, "refund_unknown",
+                              f"{lead} A refund was started but needs a manual step (status: {status}), so your watchlist "
+                              "stays active. Contact us and we'll finish it.")
+            return
+        cancelled = True
+        if row["subscription_id"]:
+            try:
+                await self.creem.subscriptions.cancel(row["subscription_id"], mode="immediate")
+            except Exception:
+                logger.exception(f"cancelling subscription {row['subscription_id']} failed")
+                cancelled = False
+        now = now_iso()
+        with self.db.tx() as conn:
+            # Put back what this order replaced, but only where nothing newer has replaced it since.
+            conn.execute("UPDATE entitlements SET watchlist_until = COALESCE(?, ?), subscription_id = COALESCE(?, subscription_id) "
+                         "WHERE customer_id = ? AND subscription_id IS ?",
+                         (row["prev_until"], now, row["prev_subscription_id"], row["customer_id"], row["subscription_id"]))
+            still_paid = conn.execute("SELECT 1 FROM entitlements WHERE customer_id = ? AND watchlist_until > ?",
+                                      (row["customer_id"], now)).fetchone()
+            if not still_paid:  # another paid order of this customer keeps the browser's access
+                conn.execute("UPDATE web_users SET watchlist = ?, plan_customer_id = ? WHERE uid = ? AND plan_customer_id IS ?",
+                             (row["prev_watchlist"], row["prev_plan_customer_id"], row["uid"], row["customer_id"]))
+            done = "has been refunded" if status == "succeeded" else "refund has been requested (status: pending)"
+            tail = (" and the subscription is cancelled." if cancelled else
+                    ", but we couldn't cancel the subscription automatically: contact us so you aren't charged again.")
+            conn.execute("UPDATE pending_adds SET status = 'refunded', message = ?, updated_at = ? WHERE order_id = ?",
+                         (f"{lead} Your payment {done}{tail}", now, order_id))
+
+    async def resume_pending_adds(self) -> None:
+        """Poller: restart adds a crash interrupted. A refund that was in flight is not retried, only reported."""
+        stale = (datetime.now(UTC) - PENDING_ADD_STALE).strftime("%Y-%m-%dT%H:%M:%SZ")
+        for row in self.db.all("SELECT order_id, query FROM pending_adds WHERE status = 'refunding' AND updated_at < ?", (stale,)):
+            self._set_pending(row["order_id"], "refund_unknown",
+                              f"We couldn't find a website for {row['query']}. A refund was started but we couldn't confirm it: "
+                              "contact us and we'll check.")
+        for row in self.db.all("SELECT order_id FROM pending_adds WHERE status = 'pending' OR "
+                               "(status = 'working' AND updated_at < ?)", (stale,)):
+            task = asyncio.get_running_loop().create_task(self.finish_pending_add(row["order_id"]))
+            _background.add(task)
+            task.add_done_callback(_background.discard)
 
     def reveal_key_once(self, checkout_id: str) -> str | None:
         """The raw key for a fresh purchase, shown on the return page exactly once."""
@@ -431,13 +566,19 @@ class Billing:
         try:
             if etype == "checkout.completed":
                 await self.fulfil_checkout(obj["id"])
+            elif str(etype).startswith("subscription.") and self.db.one(
+                    "SELECT 1 FROM pending_adds WHERE subscription_id = ? AND status IN ('refunding', 'refunded')", (obj.get("id"),)):
+                pass  # we refunded and cancelled it: its later events must not bring the access back
             elif etype in ("subscription.active", "subscription.paid", "subscription.update"):
                 cust = obj.get("customer")
                 cust_id = cust.get("id") if isinstance(cust, dict) else cust
                 if cust_id:
+                    # A new subscription's event must not revive a lapsed record of another one: checkout.completed
+                    # records it, and a refund restores what was there before.
                     self.db.run("INSERT INTO entitlements (customer_id, watchlist_until, subscription_id) VALUES (?, ?, ?) "
-                                "ON CONFLICT(customer_id) DO UPDATE SET watchlist_until = excluded.watchlist_until",
-                                (cust_id, obj.get("current_period_end_date") or "9999-12-31T00:00:00Z", obj.get("id")))
+                                "ON CONFLICT(customer_id) DO UPDATE SET watchlist_until = excluded.watchlist_until "
+                                "WHERE entitlements.subscription_id IS excluded.subscription_id OR entitlements.watchlist_until > ?",
+                                (cust_id, obj.get("current_period_end_date") or "9999-12-31T00:00:00Z", obj.get("id"), now_iso()))
             elif etype in ("subscription.canceled", "subscription.expired"):
                 self.db.run("UPDATE entitlements SET watchlist_until = ? WHERE subscription_id = ?",
                             (obj.get("current_period_end_date") or now_iso(), obj.get("id")))

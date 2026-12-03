@@ -1,7 +1,7 @@
 {% extends "non/base.html" %}
 {% block body %}
 <div class="grid2">
-<div class="card"><h3 style="margin-top:0">Receipt pack</h3><p><strong>€5</strong> for {{ per_pack }} receipts.</p>
+<div class="card"><h3 style="margin-top:0">Receipt pack</h3><p><strong>€9</strong> for {{ per_pack }} receipts.</p>
 <p class="small muted">A receipt is the signed, dated record of what a company page said, with exact quotes, from Keenable Time Machine. One credit per receipt. If there is no snapshot, you are not charged.</p>
 <form method="post" action="{{ url_for('naughty_or_nice.buy', kind='receipts') }}"><button>Buy with CREEM</button></form>
 <p class="small muted">Agents can buy the same pack on the CREEM marketplace.</p></div>

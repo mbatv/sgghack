@@ -15,17 +15,39 @@ CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 
 CREATE TABLE IF NOT EXISTS web_users (
     uid TEXT PRIMARY KEY,
-    credits INTEGER NOT NULL,
+    credits INTEGER NOT NULL,                       -- receipt credits
     watchlist INTEGER NOT NULL DEFAULT 0,
     live_credits INTEGER NOT NULL DEFAULT 1,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    report_credits INTEGER NOT NULL DEFAULT 3,      -- deck checks
+    plan_customer_id TEXT                           -- CREEM customer whose subscription gave the watchlist
 );
 CREATE TABLE IF NOT EXISTS web_watch (
     uid TEXT NOT NULL,
     company_id TEXT NOT NULL,
     added_at TEXT NOT NULL,
+    own INTEGER NOT NULL DEFAULT 0,                 -- 1 = the user added it (counts toward the watchlist limit)
     PRIMARY KEY (uid, company_id)
 );
+-- A website check bought together with the watchlist: the engine adds the company after payment.
+CREATE TABLE IF NOT EXISTS pending_adds (
+    order_id TEXT PRIMARY KEY,
+    uid TEXT NOT NULL,
+    query TEXT NOT NULL,
+    customer_id TEXT,
+    transaction_id TEXT,
+    subscription_id TEXT,
+    prev_watchlist INTEGER NOT NULL DEFAULT 0,      -- the browser's plan before this order, restored on refund
+    prev_plan_customer_id TEXT,
+    prev_until TEXT,                                -- the customer's entitlement before this order, restored on refund
+    prev_subscription_id TEXT,
+    status TEXT NOT NULL DEFAULT 'pending',
+    company_id TEXT,
+    message TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS pending_adds_uid ON pending_adds (uid, created_at);
 CREATE TABLE IF NOT EXISTS web_receipts (
     id TEXT PRIMARY KEY,
     uid TEXT NOT NULL,
@@ -287,6 +309,15 @@ def _migrate(conn: sqlite3.Connection) -> None:
     user_cols = {r[1] for r in conn.execute("PRAGMA table_info(web_users)")}
     if user_cols and "live_credits" not in user_cols:
         conn.execute("ALTER TABLE web_users ADD COLUMN live_credits INTEGER NOT NULL DEFAULT 1")
+    # Report credits split from receipt credits: existing users keep their balance as receipt credits and get the
+    # free report allotment, so receipt credits never turn into deck checks.
+    if user_cols and "report_credits" not in user_cols:
+        conn.execute("ALTER TABLE web_users ADD COLUMN report_credits INTEGER NOT NULL DEFAULT 3")
+    if user_cols and "plan_customer_id" not in user_cols:
+        conn.execute("ALTER TABLE web_users ADD COLUMN plan_customer_id TEXT")
+    watch_cols = {r[1] for r in conn.execute("PRAGMA table_info(web_watch)")}
+    if watch_cols and "own" not in watch_cols:
+        conn.execute("ALTER TABLE web_watch ADD COLUMN own INTEGER NOT NULL DEFAULT 0")
     scan_cols = {r[1] for r in conn.execute("PRAGMA table_info(scans)")}
     if scan_cols and "status" not in scan_cols:
         conn.execute("ALTER TABLE scans ADD COLUMN status TEXT NOT NULL DEFAULT 'running'")

@@ -100,8 +100,9 @@ export function WatchPage() {
       setCompanies((list) => [...(list ?? []).filter((c) => c.id !== r.company.id), r.company])
       setUrl('')
       refresh()
-    } catch {
-      setError('Couldn’t add that company. Check the address and try again.')
+    } catch (e) {
+      // the engine explains a full watchlist, today's limit or a company it can't find
+      setError(e instanceof Error && e.constructor === Error ? e.message : 'Couldn’t add that company. Check the address and try again.')
     } finally {
       setBusy(false)
     }

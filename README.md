@@ -105,4 +105,4 @@ production origin if it differs from the default. After updating an existing eng
 the engine with its existing datastore and leave the tunnel running. Real reports are shareable by URL.
 Use `?mock=1` for fixtures and `?mock=0` to return to the engine.
 
-See `apps/watch/README.md`.
+See `apps/watch/README.md`. Hosting the engine on a server: `docs/deploy.md`.

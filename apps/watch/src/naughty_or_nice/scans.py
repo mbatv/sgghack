@@ -28,7 +28,7 @@ from loguru import logger
 from pydantic import BaseModel, Field
 
 from .companies import company_input, ensure_company, wait_for_onboarding
-from .contract import _view, contract_bp, track_company, uid
+from .contract import _full_reply, _view, contract_bp, has_plan, track_company, uid, watchlist_full
 from .db import now_iso
 from .runtime import rt
 from .textmatch import quote_on_page
@@ -81,7 +81,7 @@ def finish_scan(scan_id: str, result: dict, error: str | None = None) -> None:
         if row is None:
             return
         if error:
-            conn.execute("UPDATE web_users SET credits = credits + 1 WHERE uid = ?", (row["uid"],))
+            conn.execute("UPDATE web_users SET report_credits = report_credits + 1 WHERE uid = ?", (row["uid"],))
             conn.execute("UPDATE scans SET status = 'failed', events = json_insert(events, '$[#]', json(?)) WHERE id = ?",
                          (json.dumps({"type": "error", "message": error, "refunded": True}), scan_id))
         else:
@@ -232,11 +232,19 @@ def history_diffs(company_id: str) -> tuple[list[dict], int]:
     return out, sum(e["label"] == "naughty" and not e["provisional"] for e in events)
 
 
+class NotEnoughData(Exception):
+    """No claim found a source and the site history shows nothing: the report would say nothing, so it isn't charged."""
+
+
 async def run_scan(scan_id: str, pdf: bytes, raw: str) -> None:
+    from .companies import CompanyNotFound, DailyLimit
+
     try:
         async with asyncio.timeout(SCAN_TIMEOUT):
             result = await check_deck(scan_id, pdf, raw)
         finish_scan(scan_id, {"type": "verdict", "verdict": result})
+    except (NotEnoughData, DailyLimit, CompanyNotFound) as exc:
+        finish_scan(scan_id, {}, error=f"{exc} Your credit was refunded.")
     except Exception:
         logger.exception(f"scan {scan_id} failed")
         finish_scan(scan_id, {}, error="The check could not be completed. Try again in a moment.")
@@ -291,6 +299,8 @@ async def check_deck(scan_id: str, pdf: bytes, raw: str) -> dict:
 
     emit(scan_id, {"type": "stage", "stage": "history"})
     diffs, flags = history_diffs(company_id)
+    if not diffs and not any(c.get("sources") for c in checked):
+        raise NotEnoughData(f"Elfred found no public source for any claim and no website history for {company}.")
     for d in diffs:
         emit(scan_id, {"type": "history", "diff": d})
     emit(scan_id, {"type": "stage", "stage": "verdict"})
@@ -317,7 +327,7 @@ def start_scan():
     with rt().db.tx() as conn:
         if conn.execute("SELECT COUNT(*) FROM scans WHERE status = 'running'").fetchone()[0] >= MAX_ACTIVE_SCANS:
             return jsonify({"error": "busy", "message": "All scan slots are busy. Try again shortly."}), 429
-        if conn.execute("UPDATE web_users SET credits = credits - 1 WHERE uid = ? AND credits > 0", (u,)).rowcount == 0:
+        if conn.execute("UPDATE web_users SET report_credits = report_credits - 1 WHERE uid = ? AND report_credits > 0", (u,)).rowcount == 0:
             return jsonify({"error": "no_credits"}), 402
         scan_id = "s_" + secrets.token_hex(16)
         conn.execute("INSERT INTO scans (id, uid, url, created_at) VALUES (?, ?, ?, ?)", (scan_id, u, url, now_iso()))
@@ -400,8 +410,11 @@ def watch_scan():
     row = rt().db.one("SELECT company_id FROM scans WHERE id = ? AND status = 'done'", (scan_id,))
     if row is None:
         return jsonify({"error": "not_found"}), 404
-    if not rt().db.one("SELECT watchlist FROM web_users WHERE uid = ?", (user,))["watchlist"]:
+    if not has_plan(user):
         return jsonify({"error": "no_plan"}), 402
+    if watchlist_full(user) and not rt().db.one("SELECT 1 FROM web_watch WHERE uid = ? AND company_id = ? AND own = 1",
+                                                 (user, row["company_id"])):
+        return _full_reply()
     return track_company(user, row["company_id"], body.get("settings"))
 
 

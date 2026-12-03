@@ -82,6 +82,7 @@ class FakeCheckouts:
         return self.c.checkout_store[checkout_id]
 
     async def create(self, params=None, **kw):
+        self.c.created_checkouts.append({**(params or {}), **kw})
         return {"id": "ch_x", "checkout_url": "https://checkout.test/ch_x"}
 
 
@@ -105,8 +106,32 @@ class FakeTransactions:
         return {"id": transaction_id, "customer": self.c.txn_customers[transaction_id]}
 
 
+class FakeRefunds:
+    """POST /v1/refunds: a full refund of what is left on the transaction, so a second one has nothing to refund."""
+
+    def __init__(self, creem):
+        self.c = creem
+
+    async def create(self, params=None, **kw):
+        tid = {**(params or {}), **kw}["transaction_id"]
+        self.c.refund_calls.append(tid)
+        if self.c.fail_refunds or tid in self.c.refunded:
+            raise CreemAPIError(400, "not refundable", error="bad_request")
+        self.c.refunded.add(tid)
+        return {"id": f"ref_{next(_ids)}", "status": self.c.refund_status, "transaction": {"id": tid}}
+
+
+class FakeSubscriptions:
+    def __init__(self, creem):
+        self.c = creem
+
+    async def cancel(self, subscription_id, params=None, **kw):
+        self.c.cancels.append((subscription_id, {**(params or {}), **kw}.get("mode")))
+        return {"id": subscription_id, "status": "canceled"}
+
+
 class FakeCreem:
-    """Same namespaces as creem.AsyncCreem: .credits, .checkouts, .products, .transactions."""
+    """Same namespaces as creem.AsyncCreem: .credits, .checkouts, .products, .transactions, .refunds, .subscriptions."""
 
     def __init__(self):
         self.lock = asyncio.Lock()
@@ -115,10 +140,15 @@ class FakeCreem:
         self.writes = self.debit_calls = self.reversals = 0
         self.fail_next_debit = False
         self.fail_reverses = False
+        self.refund_calls, self.refunded, self.cancels, self.created_checkouts = [], set(), [], []
+        self.fail_refunds = False
+        self.refund_status = "succeeded"
         self.credits = FakeCredits(self)
         self.checkouts = FakeCheckouts(self)
         self.products = FakeProducts(self)
         self.transactions = FakeTransactions(self)
+        self.refunds = FakeRefunds(self)
+        self.subscriptions = FakeSubscriptions(self)
 
 
 PRICING_PAGE = "# Pricing\n\nStarter: Free\n\nPro: €49 / month\n"

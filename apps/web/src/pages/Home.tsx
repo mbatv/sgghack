@@ -76,7 +76,8 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
           } catch {
             // ignore
           }
-          const { checkoutUrl } = await watchApi.checkout('watchlist')
+          // the engine adds the site after payment, and refunds if no website can be found for it
+          const { checkoutUrl } = await watchApi.checkout('watchlist', site)
           location.assign(checkoutUrl)
           return
         }
