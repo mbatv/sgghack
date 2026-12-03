@@ -4,6 +4,7 @@ import { ThemeProvider, useTheme } from './theme/ThemeProvider'
 import { CreditsProvider } from './credits'
 import { Snowfall } from './theme/Snowfall'
 import { Aurora } from './theme/Aurora'
+import { StringLights } from './theme/ChristmasDecor'
 import { TopBar } from './components/TopBar'
 import { Home } from './pages/Home'
 import { Scan } from './pages/Scan'
@@ -25,6 +26,7 @@ function Shell() {
       {skin === 'xmas' && theme === 'dark' && <Aurora />}
       {skin === 'xmas' && <Snowfall key={theme} />}
       <TopBar onBuy={() => setPricing({ open: true })} />
+      {skin === 'xmas' && <StringLights />}
       <Routes>
         <Route path="/" element={<Home onNeedCredits={() => setPricing({ open: true, reason: 'You’re out of reports. Pick a pack to run this one.' })} />} />
         <Route path="/scan/:id" element={<Scan />} />

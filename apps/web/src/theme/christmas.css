@@ -1,0 +1,229 @@
+/* Christmas skin, turned up: colours and decorations only. Nothing here changes layout or text.
+   Plain skin is untouched. Stripes, glows and snow caps are deliberate here. taste-skill-ignore */
+
+/* ---- palette ---- */
+:root[data-skin='xmas'][data-theme='dark'] {
+  --bg: #0a1a14; /* forest night */
+  --surface: #10271d;
+  --surface-2: #173628;
+  --ink: #fff8ee; /* warm snow */
+  --muted: #b5c9bc;
+  --accent: #e3263a; /* cranberry */
+  --accent-ink: #ffffff;
+  --nice: #3fd07f;
+  --nice-ink: #03200f;
+  --naughty: #ff5a64;
+  --naughty-ink: #2a0508;
+  --check: #f5c451;
+  --check-ink: #2a1f04;
+  --pending: #1d4031;
+  --pending-ink: #b5c9bc;
+  --focus: #f5c451;
+  --gold: #f5c451;
+}
+
+:root[data-skin='xmas'][data-theme='light'] {
+  --bg: #fbf6ee; /* snow paper */
+  --surface: #f2e8d8;
+  --surface-2: #e7d8c0;
+  --ink: #12241b; /* pine ink */
+  --muted: #586a5e;
+  --accent: #c8102e;
+  --accent-ink: #ffffff;
+  --nice: #0f7a4a;
+  --nice-ink: #ffffff;
+  --naughty: #c8102e;
+  --naughty-ink: #ffffff;
+  --check: #c9920e;
+  --check-ink: #1d1503;
+  --pending: #e7d8c0;
+  --pending-ink: #586a5e;
+  --focus: #0f7a4a;
+  --gold: #b8860b;
+}
+
+[data-skin='xmas'] {
+  --candy: repeating-linear-gradient(-45deg, #e3263a 0 9px, #fff8ee 9px 18px); /* taste-skill-ignore */
+  /* a continuous edge of snow with a few drips, tiled along the top of panels */
+  --snowcap: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='14' viewBox='0 0 80 14'%3E%3Cpath fill='%23fff8ee' d='M0 0H80V6C76 6 75 9 72 9C69 9 69 6 64 6C60 6 59 12 55 12C51 12 52 6 46 6C41 6 40 8 36 8C32 8 31 6 26 6C21 6 21 11 17 11C13 11 13 6 8 6C4 6 3 7 0 6Z'/%3E%3C/svg%3E") 0 0 / 80px 14px repeat-x;
+}
+
+/* faint snowflakes in the background */
+[data-skin='xmas'] body {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='0.06' stroke-width='1.4' stroke-linecap='round'%3E%3Cpath d='M40 28v24M28 40h24M31.5 31.5l17 17M48.5 31.5l-17 17'/%3E%3Cpath d='M118 104v18M109 113h18M111.6 106.6l12.8 12.8M124.4 106.6l-12.8 12.8'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+[data-skin='xmas'][data-theme='light'] body {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cg fill='none' stroke='%2312241b' stroke-opacity='0.06' stroke-width='1.4' stroke-linecap='round'%3E%3Cpath d='M40 28v24M28 40h24M31.5 31.5l17 17M48.5 31.5l-17 17'/%3E%3Cpath d='M118 104v18M109 113h18M111.6 106.6l12.8 12.8M124.4 106.6l-12.8 12.8'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* red and green northern lights instead of teal */
+[data-skin='xmas'] .aurora span:first-child {
+  background: linear-gradient(90deg, transparent, #2fbf6b 30%, #1f8f5a 60%, transparent); /* taste-skill-ignore */
+}
+
+[data-skin='xmas'] .aurora span:last-child {
+  background: linear-gradient(90deg, transparent, #b3122b 25%, #e3263a 60%, transparent); /* taste-skill-ignore */
+  opacity: 0.35;
+}
+
+/* ---- candy-cane stripe across the very top ---- */
+[data-skin='xmas'] .topbar::before {
+  content: '';
+  position: absolute;
+  left: calc(-1 * var(--margin));
+  right: calc(-1 * var(--margin));
+  top: 0;
+  height: 5px;
+  background: var(--candy);
+}
+
+/* ---- string lights under the top bar ---- */
+.lights {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 70px;
+  height: 40px;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.lights svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.lights path {
+  fill: none;
+  stroke: #04120b;
+  stroke-width: 2;
+}
+
+[data-theme='light'] .lights path {
+  stroke: #3a4a40;
+}
+
+.bulb {
+  position: absolute;
+  width: 9px;
+  height: 13px;
+  margin-left: -4.5px;
+  border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%;
+  background: var(--bulb);
+  box-shadow: 0 0 10px 2px var(--bulb); /* taste-skill-ignore: they are lights */
+  animation: bulb-twinkle 2.2s ease-in-out infinite;
+}
+
+.bulb::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: -4px;
+  width: 5px;
+  height: 5px;
+  border-radius: 1px;
+  background: #3b4a42;
+}
+
+@keyframes bulb-twinkle {
+  50% {
+    opacity: 0.4;
+    box-shadow: 0 0 3px 1px var(--bulb); /* taste-skill-ignore: they are lights */
+  }
+}
+
+/* ---- snow resting on panels ---- */
+[data-skin='xmas'] :is(.console, .history, .verdict, .plan, .shop-site, .watch-band, .reg-locked) {
+  position: relative;
+  overflow: visible;
+}
+
+[data-skin='xmas'] :is(.console, .history, .verdict, .plan, .shop-site, .watch-band)::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -3px;
+  height: 14px;
+  background: var(--snowcap);
+  border-radius: 6px 6px 0 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* the console and plans keep their rounded clipping inside */
+[data-skin='xmas'] .console > *:first-child {
+  border-top-left-radius: 8px;
+  border-top-right-radius: 8px;
+}
+
+/* gold for the headline accents */
+[data-skin='xmas'] .hero-aside {
+  color: var(--gold);
+}
+
+/* ---- buttons: cranberry, candy stripes on hover ---- */
+[data-skin='xmas'] .btn:not(:disabled):not(.btn-quiet):hover {
+  opacity: 1;
+  background: var(--candy);
+  background-size: 25.5px 25.5px;
+  color: #2a0508;
+  animation: candy-slide 0.9s linear infinite;
+}
+
+@keyframes candy-slide {
+  to {
+    background-position: 25.5px 0;
+  }
+}
+
+/* stamps get a little gold rim */
+[data-skin='xmas'] .stamp-supported,
+[data-skin='xmas'] .cstamp-nice {
+  outline: 1px solid color-mix(in srgb, var(--gold) 60%, transparent);
+  outline-offset: 1px;
+}
+
+/* ---- pine forest on top of the footer ---- */
+.footer-forest {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  width: 100%;
+  height: 110px;
+  pointer-events: none;
+}
+
+.footer-forest .ftree path {
+  fill: #1d6b3f;
+}
+
+.footer-forest .ftree.is-back path {
+  fill: #145234;
+}
+
+.footer-forest .ftree path.fsnow,
+.footer-forest .fground {
+  fill: var(--surface);
+}
+
+[data-skin='xmas'][data-theme='dark'] .footer-forest .ftree path.fsnow {
+  fill: #fff8ee;
+}
+
+@media (max-width: 900px) {
+  .lights {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bulb,
+  [data-skin='xmas'] .btn:not(:disabled):not(.btn-quiet):hover {
+    animation: none;
+  }
+}

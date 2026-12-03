@@ -6,6 +6,8 @@ import { api } from '../api/client'
 import { useCredits } from '../credits'
 import { WATCH_PRODUCTS } from '@sgg/shared'
 import { useCopy } from '../copy'
+import { useTheme } from '../theme/ThemeProvider'
+import { FooterForest } from '../theme/ChristmasDecor'
 import { Dropzone } from '../components/Dropzone'
 import { HistoryScrub } from '../components/HistoryScrub'
 import { AgentConsole } from '../components/AgentConsole'
@@ -49,6 +51,7 @@ function normaliseUrl(v: string): string | null {
 
 export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
   const navigate = useNavigate()
+  const { skin } = useTheme()
   const copy = useCopy()
   const { refresh } = useCredits()
   const [file, setFile] = useState<File | null>(null)
@@ -178,6 +181,7 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
       </section>
 
       <footer className="footer wrap">
+        {skin === 'xmas' && <FooterForest />}
         <p className="footer-brand display">{copy.brand}</p>
         <p className="footer-meta">
           Search, page history and comparables by Keenable. Payments by CREEM. Built at Arctic Express, December 2026.
