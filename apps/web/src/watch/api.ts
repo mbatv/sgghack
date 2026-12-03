@@ -210,7 +210,7 @@ const mockApi: WatchApi = {
     const now = new Date().toISOString()
     const e: ChangeEvent = {
       id: `e-shop-${Date.now()}`, companyId: 'northpole', companyName: shop.name, signal: 'pricing',
-      category: up ? 'price_up' : 'price_down', major: false,
+      category: up ? 'price_up' : 'price_down', major: up,
       before: `${changed.name} ${old}`, after: `${changed.name} ${changed.price}`,
       beforeQuote: `${changed.name} — ${old}`, afterQuote: `${changed.name} — ${changed.price}`,
       beforeCapturedAt: new Date(Date.now() - 86400000).toISOString(), afterCapturedAt: now,
@@ -219,6 +219,8 @@ const mockApi: WatchApi = {
     events.push(e)
     shop.facts.pricing = structuredClone(shopPlans)
     shop.latest = e
+    // Our own demo shop is the one place the NAUGHTY stamp is used: a price rise on stage flips it, dated today.
+    if (up) shop.status = { kind: 'naughty', on: now.slice(0, 10), category: 'price_up' }
     const m = shop.coverage.months.at(-1)
     if (m) m.event = true
     emit({ type: 'event', event: e })

@@ -91,7 +91,7 @@ const latest = (id: string) => EVENTS.filter((e) => e.companyId === id).sort((a,
 export const COMPANIES: Company[] = [
   {
     id: 'sledway', name: 'Sledway', domain: 'sledway.example', scanId: 'demo',
-    status: { kind: 'nice', since: '2025-01-01' }, watchingSince: '2025-01-01',
+    status: { kind: 'naughty', on: '2026-08-20', category: 'plan_removed' }, watchingSince: '2025-01-01',
     tracked: [
       { signal: 'pricing', url: 'https://sledway.example/pricing' },
       { signal: 'positioning', url: 'https://sledway.example' },
@@ -107,7 +107,7 @@ export const COMPANIES: Company[] = [
   },
   {
     id: 'quillmint', name: 'Quillmint', domain: 'quillmint.example',
-    status: { kind: 'nice', since: '2025-01-01' }, watchingSince: '2025-01-01',
+    status: { kind: 'naughty', on: '2026-03-04', category: 'price_up' }, watchingSince: '2025-01-01',
     tracked: [
       { signal: 'pricing', url: 'https://quillmint.example/pricing' },
       { signal: 'positioning', url: 'https://quillmint.example' },
@@ -138,7 +138,7 @@ export const COMPANIES: Company[] = [
   },
   {
     id: 'promptforge', name: 'Promptforge', domain: 'promptforge.example',
-    status: { kind: 'nice', since: '2025-01-01' }, watchingSince: '2025-01-01',
+    status: { kind: 'naughty', on: '2026-09-18', category: 'free_tier_removed' }, watchingSince: '2025-01-01',
     tracked: [
       { signal: 'pricing', url: 'https://promptforge.example/pricing' },
       { signal: 'positioning', url: 'https://promptforge.example' },
@@ -154,7 +154,7 @@ export const COMPANIES: Company[] = [
   },
   {
     id: 'medlark', name: 'Medlark', domain: 'medlark.example',
-    status: { kind: 'nice', since: '2025-01-01' }, watchingSince: '2025-01-01',
+    status: { kind: 'naughty', on: '2026-06-09', category: 'customer_removed' }, watchingSince: '2025-01-01',
     tracked: [
       { signal: 'positioning', url: 'https://medlark.example' },
       { signal: 'customers', url: 'https://medlark.example/partners' },
@@ -191,7 +191,7 @@ export const COMPANIES: Company[] = [
 ]
 
 // The user's watchlist starts with a few fictional companies and our demo shop; "Watch" on a report adds more.
-export const DEFAULT_WATCHED = ['quillmint', 'promptforge', 'medlark', 'northpole']
+export const DEFAULT_WATCHED = ['quillmint', 'promptforge', 'medlark', 'stackbird', 'carewell', 'pulsebay', 'northpole']
 
 export const LISTS: WatchList[] = [
   { id: 'mine', name: 'Watchlist', kind: 'mine', companyIds: DEFAULT_WATCHED },
