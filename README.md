@@ -6,8 +6,12 @@ Arctic Express Hackathon 2026, main track (CREEM × Keenable).
 
 ```
 apps/
-  web/   React + Vite + TS frontend   → http://localhost:5173
-  api/   Hono (Node) + TS backend     → http://localhost:8787
+  web/       React + Vite + TS frontend   → http://localhost:5173
+  api/       Hono (Node) + TS backend     → http://localhost:8787
+  mobile/    phone app (not started)
+  glasses/   smart-glasses app (not started)
+packages/
+  shared/    types and API contract shared by every app (@sgg/shared)
 ```
 
 The web dev server proxies `/api/*` to the API, so the frontend always calls relative `/api/...` URLs.
