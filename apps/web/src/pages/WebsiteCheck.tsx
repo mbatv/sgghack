@@ -64,7 +64,7 @@ function WebsiteCheckReport({ id }: { id: string }) {
   const [report, setReport] = useState<Scan>()
   const [loadingError, setLoadingError] = useState(false)
   const [adding, setAdding] = useState(false)
-  const [watchError, setWatchError] = useState(false)
+  const [watchError, setWatchError] = useState<string | null>(null)
 
   useEffect(() => {
     let stopped = false
@@ -104,18 +104,26 @@ function WebsiteCheckReport({ id }: { id: string }) {
   const monitor = async () => {
     if (!report) return
     setAdding(true)
-    setWatchError(false)
+    setWatchError(null)
     try {
-      const result = await watchApi.addCompany(report.url)
+      // The check already found the company: watch that one instead of looking it up again from the URL.
+      const result = report.companyId
+        ? await watchApi.watchFromScan(report.id).catch(() => watchApi.addCompany(report.url))
+        : await watchApi.addCompany(report.url)
       if ('error' in result) {
         sessionStorage.setItem('nn.pendingAdd', report.url)
-        const { checkoutUrl } = await watchApi.checkout('watchlist')
-        location.assign(checkoutUrl)
+        try {
+          const { checkoutUrl } = await watchApi.checkout('watchlist')
+          location.assign(checkoutUrl)
+        } catch {
+          sessionStorage.removeItem('nn.pendingAdd')
+          setWatchError('Watching needs the Watchlist plan, and checkout is unavailable right now. Try again in a minute.')
+        }
         return
       }
       navigate(`/watch/${result.company.id}`)
-    } catch {
-      setWatchError(true)
+    } catch (e) {
+      setWatchError(e instanceof Error && e.message ? `Couldn’t start monitoring: ${e.message}` : 'Couldn’t start monitoring. Try again.')
     } finally {
       setAdding(false)
     }
@@ -171,7 +179,7 @@ function WebsiteCheckReport({ id }: { id: string }) {
             <button className="btn" onClick={monitor} disabled={adding}>
               {adding ? 'Opening Watchlist…' : 'Monitor this website'}
             </button>
-            {watchError && <p role="alert">Couldn’t start monitoring. Try again.</p>}
+            {watchError && <p role="alert">{watchError}</p>}
           </div>
         )}
       </header>
