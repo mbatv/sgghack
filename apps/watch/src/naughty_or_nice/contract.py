@@ -374,7 +374,7 @@ def receipt_for_event():
                 "beforeQuote": ev["beforeQuote"], "afterQuote": ev["afterQuote"], "issuedAt": now_iso()}
         sig = rt().signer.sign(body)
         body = {**body, "signature": sig, "algorithm": "ed25519", "publicKey": rt().signer.public_key_b64,
-                "verifyUrl": f"{rt().s.public_base_url}/non/api/receipts/verify"}
+                "verifyUrl": f"{rt().s.public_base_url}/api/engine/receipts/verify"}
         conn.execute("INSERT INTO web_receipts (id, uid, event_id, body_json, created_at) VALUES (?, ?, ?, ?, ?)",
                      (body["id"], u, event_id, json.dumps(body), now_iso()))
         conn.execute("INSERT INTO receipts (id, body_json, signature, created_at) VALUES (?, ?, ?, ?)",
@@ -464,10 +464,10 @@ def _demo_plans() -> list[dict]:
 
 
 def _demo_url() -> str:
-    return f"{rt().s.public_base_url}/non/demo-shop"
+    return f"{rt().s.public_base_url}/api/demo-shop/page"
 
 
-@contract_bp.get("/non/demo-shop")
+@contract_bp.get("/api/demo-shop/page")
 def demo_shop_page():
     rows = "".join(f"<li><h3>{p['name']}</h3><p>{p['price']}</p></li>" for p in _demo_plans())
     html = (f"<!doctype html><html><head><title>North Pole Sleigh Rentals: pricing</title></head><body>"
@@ -504,3 +504,28 @@ def demo_check():
     except TooSoon:
         pass
     return Response(status=202)
+
+
+# ---- public engine endpoints ----------------------------------------------------------------------------
+# changedetection.io's login check exempts only paths under /api/, so everything that must stay reachable without
+# the admin password (webhooks from CREEM and Keenable, the agents' receipt API) is also served under /api/engine/.
+
+def _register_public_aliases() -> None:
+    from . import web
+
+    for rule, view, methods in (
+        ("/api/engine/webhooks/creem", web.creem_webhook, ["POST"]),
+        ("/api/engine/webhooks/keenable", web.keenable_webhook, ["POST"]),
+        ("/api/engine/me", web.api_me, ["GET"]),
+        ("/api/engine/balance", web.api_balance, ["GET"]),
+        ("/api/engine/receipts", web.api_receipt, ["POST"]),
+        ("/api/engine/receipts/<receipt_id>", web.api_receipt_get, ["GET"]),
+        ("/api/engine/receipts/verify", web.api_receipt_verify, ["POST"]),
+        ("/api/engine/receipt-key", web.receipt_key, ["GET"]),
+        ("/api/engine/companies", web.api_companies, ["GET"]),
+        ("/api/engine/companies/<company_id>", web.api_company, ["GET"]),
+    ):
+        contract_bp.add_url_rule(rule, endpoint="engine_" + view.__name__, view_func=view, methods=methods)
+
+
+_register_public_aliases()

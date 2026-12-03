@@ -149,7 +149,7 @@ async def ensure_monitor(page_id: int) -> None:
         return
     webhook = None
     if r.s.public_base_url.startswith("https://"):
-        webhook = {"url": f"{r.s.public_base_url}/non/webhooks/keenable",
+        webhook = {"url": f"{r.s.public_base_url}/api/engine/webhooks/keenable",
                    "events": ["monitor.page.changed", "monitor.run.failed", "monitor.disabled"]}
     try:
         monitor = await r.keenable.monitors.create(

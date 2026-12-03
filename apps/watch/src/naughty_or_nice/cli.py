@@ -97,7 +97,7 @@ async def setup_creem() -> int:
         events = ["checkout.completed", "subscription.active", "subscription.paid", "subscription.canceled",
                   "subscription.expired", "marketplace.grant.requested"]
         if s.public_base_url.startswith("https://"):
-            hook = await c.request("POST", "/v1/webhooks", json_body={"url": f"{s.public_base_url}/non/webhooks/creem",
+            hook = await c.request("POST", "/v1/webhooks", json_body={"url": f"{s.public_base_url}/api/engine/webhooks/creem",
                                                                       "name": "naughty-or-nice", "events": events})
             print(f"webhook (http) {hook['id']} -> {hook.get('url')}")
         else:

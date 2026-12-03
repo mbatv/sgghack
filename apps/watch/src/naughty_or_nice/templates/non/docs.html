@@ -3,17 +3,17 @@
 <h2 style="margin-top:0">API for people and agents</h2>
 <p>Buy a receipt pack in the <a href="{{ url_for('naughty_or_nice.shop') }}">shop</a> or on the CREEM marketplace, then send your key as <span class="mono">Authorization: Bearer &lt;key&gt;</span>.</p>
 <h3>Get a receipt</h3>
-<pre>curl -X POST {{ base }}/non/api/receipts \
+<pre>curl -X POST {{ base }}/api/engine/receipts \
   -H "Authorization: Bearer $NAUGHTY_OR_NICE_API_KEY" \
   -H "Idempotency-Key: $(uuidgen)" \
   -H "Content-Type: application/json" \
   -d '{"url": "https://example.com/pricing", "kind": "pricing", "as_of": "2026-06-01"}'</pre>
 <p class="small"><span class="mono">kind</span> is <span class="mono">pricing</span>, <span class="mono">homepage</span> or <span class="mono">customers</span>. <span class="mono">as_of</span> is optional (latest capture). One credit per receipt. No snapshot: <span class="mono">404</span>, not charged. Out of credits: <span class="mono">402</span>. Retrying with the same <span class="mono">Idempotency-Key</span> never charges twice. If anything fails after the charge, the credit is returned.</p>
 <h3>Verify a receipt</h3>
-<p class="small">Receipts are signed with Ed25519 over canonical JSON (sorted keys, no spaces). Public key: <span class="mono">{{ public_key }}</span>. Or POST <span class="mono">{"receipt": …, "signature": …}</span> to <span class="mono">{{ base }}/non/api/receipts/verify</span>.</p>
+<p class="small">Receipts are signed with Ed25519 over canonical JSON (sorted keys, no spaces). Public key: <span class="mono">{{ public_key }}</span>. Or POST <span class="mono">{"receipt": …, "signature": …}</span> to <span class="mono">{{ base }}/api/engine/receipts/verify</span>.</p>
 <h3>Other calls</h3>
-<pre>GET  {{ base }}/non/api/me            check your key
-GET  {{ base }}/non/api/balance       receipts left
-GET  {{ base }}/non/api/companies     the list, with verdicts
-GET  {{ base }}/non/api/companies/ID  one company: pages, coverage, events with quotes</pre>
+<pre>GET  {{ base }}/api/engine/me            check your key
+GET  {{ base }}/api/engine/balance       receipts left
+GET  {{ base }}/api/engine/companies     the list, with verdicts
+GET  {{ base }}/api/engine/companies/ID  one company: pages, coverage, events with quotes</pre>
 {% endblock %}
