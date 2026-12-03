@@ -180,11 +180,13 @@ async def onboard(company_id: str, started: float) -> None:
             watch.unpause()
             watch.commit()
             queue_recheck(p["watch_uuid"])
-        await ensure_monitor(p["id"])
-
     await asyncio.gather(*(one(p) for p in pages))
     r.onboarding_stage[company_id] = "analyse"
-    await asyncio.gather(*(analyse_page(r.db, r.extractor, p["id"]) for p in pages), return_exceptions=True)
+    await asyncio.gather(
+        *(analyse_page(r.db, r.extractor, p["id"]) for p in pages),
+        *(ensure_monitor(p["id"]) for p in pages),
+        return_exceptions=True,
+    )
     r.onboarding_stage[company_id] = "promises"
     await refresh_promises(company_id)
     refresh_status(company_id)

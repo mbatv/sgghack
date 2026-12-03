@@ -102,7 +102,7 @@ const mockApi: WatchApi = {
   },
   async company(id) {
     const company = companies.get(id)
-    if (!company) throw new Error('not found')
+    if (!company) throw new WatchRequestError(404)
     return { company: withSettings(company), events: events.filter((e) => e.companyId === id).sort((a, b) => b.afterCapturedAt.localeCompare(a.afterCapturedAt)) }
   },
   async changes(q = {}) {
@@ -228,9 +228,21 @@ const mockApi: WatchApi = {
 
 // ---------- real (Henry's backend: apps/watch) ----------
 
+export class WatchRequestError extends Error {
+  readonly status: number
+
+  constructor(status: number) {
+    super(`Watch request failed (${status})`)
+    this.status = status
+  }
+}
+
 async function get<T>(path: string): Promise<T> {
-  const res = await fetch(engineBase + path, { headers: { 'x-user-id': userId() } })
-  if (!res.ok) throw new Error(`${res.status}`)
+  const res = await fetch(engineBase + path, {
+    headers: { 'x-user-id': userId() },
+    signal: AbortSignal.timeout(15_000),
+  })
+  if (!res.ok) throw new WatchRequestError(res.status)
   return res.json() as Promise<T>
 }
 async function post<T>(path: string, body: unknown): Promise<{ status: number; data: T }> {

@@ -143,7 +143,7 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
                 <p className="field-hint">
                   {error ??
                     (!site
-                      ? 'Add the company’s website to start'
+                      ? live ? 'Enter a company name or website to start' : 'Add the company’s website to start'
                       : file ? 'Uses 1 report credit' : 'Website-only check · uses 1 report credit')}
                 </p>
               </div>

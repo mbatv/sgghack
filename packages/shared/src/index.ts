@@ -60,7 +60,7 @@ export interface Scan {
   startedAt?: string
   website?: {
     stage: 'live' | 'archive'
-    live: { url: string; status: 'ok' | 'partial' | 'failed'; quotes: string[] }[]
+    live: { url: string; sourceUrl?: string; status: 'ok' | 'partial' | 'failed'; quotes: string[] }[]
     history: { url: string; status: 'ok' | 'empty' | 'failed'; dates: string[] }[]
   }
 }

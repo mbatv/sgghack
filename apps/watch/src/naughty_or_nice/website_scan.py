@@ -58,9 +58,13 @@ async def check_website(raw: str, host: str | None, publish) -> None:
                     failed = True
                 else:
                     facts.extend(item["quote"] for item in result.facts if item.get("quote"))
-        publish({"type": "website_live", "url": target, "kind": kind,
+        event = {"type": "website_live", "url": target, "kind": kind,
                  "status": "failed" if not page else "partial" if failed else "ok",
-                 "quotes": list(dict.fromkeys(facts))})
+                 "quotes": list(dict.fromkeys(facts))}
+        source_url = getattr(page, "url", None)
+        if source_url and source_url.rstrip("/") != target.rstrip("/"):
+            event["sourceUrl"] = source_url
+        publish(event)
         return bool(page) and (bool(facts) or not failed)
 
     async def archive(target):

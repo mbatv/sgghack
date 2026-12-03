@@ -103,7 +103,10 @@ const realApi: Api = {
     return () => es.close()
   },
   async getScan(scanId) {
-    return json(await fetch(`${engineBase}/api/scans/${scanId}`, { headers: { 'x-user-id': userId() } }))
+    return json(await fetch(`${engineBase}/api/scans/${scanId}`, {
+      headers: { 'x-user-id': userId() },
+      signal: AbortSignal.timeout(15_000),
+    }))
   },
   async getMe() {
     return json(await fetch(engineBase + '/api/me', { headers: { 'x-user-id': userId() } }))
