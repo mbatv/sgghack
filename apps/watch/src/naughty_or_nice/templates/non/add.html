@@ -1,0 +1,13 @@
+{% extends "non/base.html" %}
+{% block body %}
+<h2 style="margin-top:0">Put a company on the list</h2>
+{% if error %}<p class="badge naughty">{{ error }}</p>{% endif %}
+<form method="post" class="card" style="max-width:640px">
+<label for="name">Company name</label><input id="name" name="name" required>
+<label for="pricing">Pricing page</label><input id="pricing" name="pricing" placeholder="https://example.com/pricing">
+<label for="homepage">Homepage</label><input id="homepage" name="homepage" placeholder="https://example.com/">
+<label for="customers">Customers or partners page</label><input id="customers" name="customers" placeholder="https://example.com/customers">
+<label style="font-weight:400"><input type="checkbox" name="is_test" style="width:auto"> This is our own test page</label>
+<p class="small muted">Elfred pulls a capture per month since January 2025 from Keenable Time Machine, then watches each page live.</p>
+<button>Add and backfill</button></form>
+{% endblock %}

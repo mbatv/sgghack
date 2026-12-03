@@ -1,0 +1,6 @@
+{% extends "non/base.html" %}
+{% block body %}
+<h2 style="margin-top:0">Snapshot</h2>
+<p class="small"><span class="mono">{{ s.url }}</span><br>Captured {{ s.acquired_at }} · source: {{ 'Keenable Time Machine' if s.source=='time_machine' else 'Keenable live read' }}<br>sha256 <span class="mono">{{ s.sha256 }}</span>{% if s.truncated %} · truncated by the source{% endif %}</p>
+<pre>{{ s.content }}</pre>
+{% endblock %}

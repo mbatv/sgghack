@@ -1,0 +1,243 @@
+"""SQLite storage. One connection per call; WAL mode so the web server and the poller can share the file."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+from contextlib import contextmanager
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, Iterator
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+
+CREATE TABLE IF NOT EXISTS companies (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    tag_uuid TEXT,
+    is_test INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS pages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('pricing', 'homepage', 'customers')),
+    url TEXT NOT NULL,
+    watch_uuid TEXT UNIQUE,
+    monitor_id TEXT,
+    monitor_secret TEXT,
+    last_run_seen TEXT,
+    backfilled_at TEXT,
+    UNIQUE (company_id, kind)
+);
+
+CREATE TABLE IF NOT EXISTS snapshots (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    url TEXT NOT NULL,
+    acquired_at TEXT NOT NULL,
+    source TEXT NOT NULL CHECK (source IN ('time_machine', 'live')),
+    status TEXT NOT NULL,
+    title TEXT,
+    content TEXT,
+    sha256 TEXT,
+    truncated INTEGER NOT NULL DEFAULT 0,
+    error_code TEXT,
+    fetched_at TEXT NOT NULL,
+    UNIQUE (url, acquired_at, source)
+);
+CREATE INDEX IF NOT EXISTS snapshots_url ON snapshots (url, acquired_at);
+
+CREATE TABLE IF NOT EXISTS extractions (
+    sha256 TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    version TEXT NOT NULL,
+    facts_json TEXT NOT NULL,
+    dropped_json TEXT NOT NULL,
+    model TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (sha256, kind, version)
+);
+
+CREATE TABLE IF NOT EXISTS events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+    page_id INTEGER NOT NULL REFERENCES pages(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    event_type TEXT NOT NULL,
+    label TEXT NOT NULL CHECK (label IN ('naughty', 'nice', 'neutral')),
+    reason TEXT NOT NULL,
+    occurred_at TEXT NOT NULL,
+    before_snapshot_id INTEGER REFERENCES snapshots(id),
+    after_snapshot_id INTEGER REFERENCES snapshots(id),
+    before_json TEXT,
+    after_json TEXT,
+    provisional INTEGER NOT NULL DEFAULT 0,
+    source TEXT NOT NULL,
+    fingerprint TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS events_company ON events (company_id, occurred_at);
+
+CREATE TABLE IF NOT EXISTS api_keys (
+    key_hash TEXT PRIMARY KEY,
+    key_hint TEXT NOT NULL,
+    creem_customer_id TEXT,
+    credits_account_id TEXT,
+    grant_id TEXT UNIQUE,
+    source TEXT NOT NULL,
+    is_test INTEGER NOT NULL DEFAULT 0,
+    disabled INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS orders (
+    order_id TEXT PRIMARY KEY,
+    checkout_id TEXT,
+    customer_id TEXT,
+    product_id TEXT,
+    product_kind TEXT,
+    units INTEGER NOT NULL DEFAULT 1,
+    credits_txn_id TEXT,
+    key_hash TEXT,
+    pending_key TEXT,
+    fulfilled_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS entitlements (
+    customer_id TEXT PRIMARY KEY,
+    watchlist_until TEXT,
+    subscription_id TEXT
+);
+
+CREATE TABLE IF NOT EXISTS watchlist (
+    customer_id TEXT NOT NULL,
+    company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+    added_at TEXT NOT NULL,
+    PRIMARY KEY (customer_id, company_id)
+);
+
+CREATE TABLE IF NOT EXISTS receipt_requests (
+    id TEXT PRIMARY KEY,
+    key_hash TEXT NOT NULL,
+    idempotency_key TEXT NOT NULL UNIQUE,
+    url TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    as_of TEXT,
+    state TEXT NOT NULL,
+    debit_txn_id TEXT,
+    reverse_txn_id TEXT,
+    receipt_id TEXT,
+    error_code TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS receipts (
+    id TEXT PRIMARY KEY,
+    body_json TEXT NOT NULL,
+    signature TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS marketplace_ops (
+    operation_id TEXT PRIMARY KEY,
+    grant_id TEXT NOT NULL,
+    action TEXT NOT NULL,
+    answer_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS webhook_events (
+    source TEXT NOT NULL,
+    event_id TEXT NOT NULL,
+    event_type TEXT,
+    received_at TEXT NOT NULL,
+    PRIMARY KEY (source, event_id)
+);
+"""
+
+_init_lock = threading.Lock()
+_initialised: set[str] = set()
+
+
+def now_iso() -> str:
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+class Database:
+    def __init__(self, path: Path | str):
+        self.path = str(path)
+        if self.path != ":memory:":
+            Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+        with _init_lock:
+            if self.path not in _initialised:
+                with self.connect() as conn:
+                    conn.executescript(SCHEMA)
+                _initialised.add(self.path)
+
+    @contextmanager
+    def connect(self) -> Iterator[sqlite3.Connection]:
+        conn = sqlite3.connect(self.path, timeout=30, isolation_level=None)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
+        conn.execute("PRAGMA journal_mode = WAL")
+        conn.execute("PRAGMA busy_timeout = 30000")
+        try:
+            yield conn
+        finally:
+            conn.close()
+
+    @contextmanager
+    def tx(self) -> Iterator[sqlite3.Connection]:
+        """An IMMEDIATE transaction: takes the write lock up front, so check-then-write is atomic."""
+        with self.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                yield conn
+                conn.execute("COMMIT")
+            except BaseException:
+                conn.execute("ROLLBACK")
+                raise
+
+    def one(self, sql: str, params: tuple | dict = ()) -> sqlite3.Row | None:
+        with self.connect() as conn:
+            return conn.execute(sql, params).fetchone()
+
+    def all(self, sql: str, params: tuple | dict = ()) -> list[sqlite3.Row]:
+        with self.connect() as conn:
+            return conn.execute(sql, params).fetchall()
+
+    def run(self, sql: str, params: tuple | dict = ()) -> int:
+        with self.connect() as conn:
+            cur = conn.execute(sql, params)
+            return cur.lastrowid or 0
+
+    def get_setting(self, key: str) -> str | None:
+        row = self.one("SELECT value FROM settings WHERE key = ?", (key,))
+        return row["value"] if row else None
+
+    def set_setting(self, key: str, value: str) -> None:
+        self.run(
+            "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (key, value),
+        )
+
+    def seen_webhook(self, source: str, event_id: str, event_type: str | None) -> bool:
+        """Records an event id. Returns True if it had already been recorded (a repeat delivery)."""
+        with self.connect() as conn:
+            cur = conn.execute(
+                "INSERT OR IGNORE INTO webhook_events (source, event_id, event_type, received_at) VALUES (?, ?, ?, ?)",
+                (source, event_id, event_type, now_iso()),
+            )
+            return cur.rowcount == 0
+
+    def forget_webhook(self, source: str, event_id: str) -> None:
+        """Lets a delivery be retried after processing failed."""
+        self.run("DELETE FROM webhook_events WHERE source = ? AND event_id = ?", (source, event_id))
+
+
+def dumps(obj: Any) -> str:
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)

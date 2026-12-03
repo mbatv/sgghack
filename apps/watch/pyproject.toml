@@ -1,0 +1,39 @@
+[project]
+name = "naughty-or-nice"
+version = "0.1.0"
+description = "Naughty or Nice: company pages watched over time, with receipts. A changedetection.io plugin using Keenable and CREEM."
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "anthropic>=2.16.0",
+    "changedetection-io==0.71.1",
+    "creem>=0.4.0",
+    "keenable>=0.5.0",
+    "markdown-it-py>=4.3.0",
+    "price-parser>=0.5.1",
+    "python-dotenv>=1.2.4",
+    "rapidfuzz>=3.14.7",
+    "tenacity>=9.2.1",
+]
+
+[project.scripts]
+non = "naughty_or_nice.cli:main"
+
+[project.entry-points.changedetectionio]
+naughty_or_nice = "naughty_or_nice.plugin"
+
+[build-system]
+requires = ["uv_build>=0.12.3,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "hypothesis>=6.170.27",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "respx>=0.23.1",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+filterwarnings = ["ignore::DeprecationWarning", "ignore::SyntaxWarning"]
