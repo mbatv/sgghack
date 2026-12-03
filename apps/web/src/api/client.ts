@@ -21,6 +21,9 @@ const USER_KEY = 'nn.userId'
 
 export function userId(): string {
   try {
+    // Developer link: ?as=<id> pins this browser to a shared identity (e.g. one the engine has marked as paid).
+    const pinned = new URLSearchParams(location.search).get('as')
+    if (pinned && /^[a-z0-9-]{3,40}$/i.test(pinned)) localStorage.setItem(USER_KEY, pinned)
     let id = localStorage.getItem(USER_KEY)
     if (!id) {
       id = crypto.randomUUID()
