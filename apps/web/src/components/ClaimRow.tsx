@@ -2,6 +2,7 @@ import { motion } from 'motion/react'
 import { ChevronDown, ArrowUpRight } from 'lucide-react'
 import type { Claim } from '@sgg/shared'
 import { StatusStamp } from './StatusStamp'
+import { safeHref } from '../safeHref'
 
 const EASE = [0.23, 1, 0.32, 1] as const
 
@@ -58,7 +59,7 @@ export function ClaimRow({ claim, open, onToggle }: { claim: Claim; open: boolea
               {claim.sources.map((s) => (
                 <li key={s.url}>
                   <blockquote>{s.quote}</blockquote>
-                  <a href={s.url} target="_blank" rel="noreferrer">
+                  <a href={safeHref(s.url)} target="_blank" rel="noreferrer">
                     {s.title}
                     <span className="row-source-host">
                       {host(s.url)}

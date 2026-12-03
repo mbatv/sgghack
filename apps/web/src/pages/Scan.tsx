@@ -10,6 +10,7 @@ import { VerdictPanel } from '../components/VerdictPanel'
 import { HistoryPanel } from '../components/HistoryPanel'
 import { Comparables } from '../components/Comparables'
 import './Scan.css'
+import { safeHref } from '../safeHref'
 
 type Filter = 'all' | Exclude<ClaimStatus, 'pending'>
 
@@ -64,7 +65,7 @@ export function Scan() {
         <div className="scan-title">
           <h1 className="display">{scan.company ?? 'Reading the deck'}</h1>
           {scan.url && (
-            <a className="scan-url" href={scan.url} target="_blank" rel="noreferrer">
+            <a className="scan-url" href={safeHref(scan.url)} target="_blank" rel="noreferrer">
               {scan.url.replace(/^https?:\/\//, '')}
             </a>
           )}

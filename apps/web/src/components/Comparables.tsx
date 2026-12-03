@@ -1,5 +1,6 @@
 import { motion } from 'motion/react'
 import type { Comparable } from '@sgg/shared'
+import { safeHref } from '../safeHref'
 
 export function Comparables({ rows }: { rows: Comparable[] }) {
   return (
@@ -29,7 +30,7 @@ export function Comparables({ rows }: { rows: Comparable[] }) {
               <td>{r.funding ?? '—'}</td>
               <td>{r.pricing ?? '—'}</td>
               <td>
-                <a href={r.sourceUrl} target="_blank" rel="noreferrer">
+                <a href={safeHref(r.sourceUrl)} target="_blank" rel="noreferrer">
                   {(() => {
                     try {
                       return new URL(r.sourceUrl).hostname

@@ -1,6 +1,7 @@
 import { motion } from 'motion/react'
 import { ArrowRight, ArrowUpRight } from 'lucide-react'
 import type { HistoryDiff, ScanStage } from '@sgg/shared'
+import { safeHref } from '../safeHref'
 
 const EASE = [0.23, 1, 0.32, 1] as const
 const ORDER: ScanStage[] = ['extract', 'verify', 'history', 'comparables', 'verdict']
@@ -54,7 +55,7 @@ export function HistoryPanel({ history, stage }: { history: HistoryDiff[]; stage
               </span>
             </p>
             <p className="diff-finding">{d.finding}</p>
-            <a className="diff-link" href={d.archiveUrl} target="_blank" rel="noreferrer">
+            <a className="diff-link" href={safeHref(d.archiveUrl)} target="_blank" rel="noreferrer">
               Archived page <ArrowUpRight size={14} aria-hidden="true" />
             </a>
           </motion.li>
