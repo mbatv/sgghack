@@ -23,6 +23,7 @@ ENGINE="${ENGINE%/}"
 echo "== 1. Code"
 git fetch -q origin && echo "  main is at: $(git log -1 --format='%h %an: %s' origin/main)"
 [ -z "$(git status --porcelain)" ] && ok "working tree clean" || bad "uncommitted changes in this checkout (commit or stash first)"
+git merge-base --is-ancestor origin/main HEAD && ok "includes everything on main" || bad "behind main: run  git pull --rebase origin main  first"
 
 if [ "$ENGINE" != "demo" ]; then
   echo "== 2. Watch engine ($ENGINE)"
