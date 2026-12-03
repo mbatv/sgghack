@@ -6,12 +6,12 @@ import { StatusStamp } from './StatusStamp'
 import { RUNS, SOURCES, runLength, type Finding } from './agentDemo'
 import './AgentConsole.css'
 
-// Geometry of the graph, in SVG units. The graph box has the same ratio (480:456), so HTML nodes placed in % line up.
+// Geometry of the graph, in SVG units. The graph box has the same ratio (480:372), so HTML nodes placed in % line up.
 const W = 480
-const H = 456
-const HUB = { x: 70, y: 228, r: 34 }
+const H = 372
+const HUB = { x: 66, y: 186, r: 30 }
 const NODE_X = 0.4 * W // left edge of the source cards (left: 40%)
-const nodeY = (i: number) => 38 + i * 76
+const nodeY = (i: number) => 31 + i * 62
 const pathFor = (i: number) => {
   const y = nodeY(i)
   return `M${HUB.x + HUB.r} ${HUB.y} C ${HUB.x + 90} ${HUB.y}, ${NODE_X - 60} ${y}, ${NODE_X} ${y}`
@@ -105,7 +105,7 @@ export function AgentConsole() {
         finding: run.verdict,
         text: `= ${run.verdict.toUpperCase()} · confidence ${run.confidence.toFixed(2)} · ${run.conclusion}`,
       })
-    return lines.sort((a, b) => a.t - b.t).slice(-6)
+    return lines.sort((a, b) => a.t - b.t).slice(-4)
   }, [run, t, finished, length])
 
   const started = SOURCES.filter((s) => t >= run.runs[s.id].start).length
@@ -187,7 +187,7 @@ export function AgentConsole() {
             <circle cx={HUB.x} cy={HUB.y} r={HUB.r + 10} className={`hub-ring${finished ? '' : ' is-busy'}`} />
             <circle cx={HUB.x} cy={HUB.y} r={HUB.r} className="hub" />
             <path
-              d={`M${HUB.x - 15} ${HUB.y + 1} l7 7 13 -16 M${HUB.x - 3} ${HUB.y + 8} l13 -16`}
+              d={`M${HUB.x - 13} ${HUB.y + 1} l6 6 11 -14 M${HUB.x - 3} ${HUB.y + 7} l11 -14`}
               className="hub-mark"
             />
           </svg>
@@ -210,11 +210,13 @@ export function AgentConsole() {
               >
                 <span className="node-head">
                   <b>{s.label}</b>
-                  <span className="node-state">{st === 'idle' ? 'waiting' : st === 'active' ? 'running' : `${r.ms} ms`}</span>
+                  <span className="node-result" key={st}>
+                    {st === 'done' ? r.result : st === 'active' ? 'running' : 'waiting'}
+                  </span>
                 </span>
-                <code className="node-call">{r.call}</code>
-                <span className="node-result" key={st}>
-                  {st === 'done' ? r.result : ' '}
+                <span className="node-foot">
+                  <code className="node-call">{r.call}</code>
+                  <span className="node-ms num">{st === 'done' ? `${r.ms} ms` : ''}</span>
                 </span>
               </div>
             )
@@ -225,7 +227,10 @@ export function AgentConsole() {
               <>
                 <StatusStamp status={run.verdict} animate />
                 <span className="num">
-                  {supporting} support · {contradicting} contradict · confidence {Math.round(run.confidence * 100)}%
+                  {[supporting && `${supporting} support`, contradicting && `${contradicting} contradict`]
+                    .filter(Boolean)
+                    .join(' · ') || 'no evidence either way'}
+                  {` · ${Math.round(run.confidence * 100)}% confidence`}
                 </span>
               </>
             )}

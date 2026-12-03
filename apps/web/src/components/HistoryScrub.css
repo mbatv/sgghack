@@ -1,0 +1,254 @@
+.history-scrub {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  gap: 40px;
+  align-items: start;
+  padding-block: 160px 0;
+}
+
+.hs-text {
+  display: grid;
+  gap: 24px;
+}
+
+.hs-lead {
+  font-size: var(--step-lead);
+  line-height: 1.35;
+}
+
+.hs-signals {
+  display: grid;
+  gap: 18px;
+  margin: 8px 0 0;
+}
+
+.hs-signals dt {
+  font-weight: 600;
+}
+
+.hs-signals dd {
+  margin: 2px 0 0;
+  color: var(--muted);
+}
+
+/* The browser fragment */
+.hs-frame {
+  display: grid;
+  border-radius: 8px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.hs-bar {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 16px;
+  background: var(--surface-2);
+  font-size: var(--step-small);
+}
+
+.hs-url {
+  font-weight: 600;
+}
+
+.hs-date {
+  color: var(--muted);
+}
+
+.hs-page {
+  display: grid;
+  gap: 16px;
+  padding: 24px 20px 20px;
+}
+
+.hs-page-title {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: var(--step-body);
+  text-transform: uppercase;
+  letter-spacing: -0.01em;
+}
+
+.hs-logos {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hs-logos li {
+  display: grid;
+  place-items: center;
+  height: 40px;
+  padding: 0 4px;
+  border-radius: var(--radius);
+  background: var(--bg);
+  font-weight: 600;
+  font-size: 13px;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: opacity 320ms var(--ease-out), transform 320ms var(--ease-out);
+}
+
+.hs-logos li.is-gone {
+  opacity: 0.12;
+  transform: scale(0.94);
+}
+
+.hs-readout {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 0 20px;
+}
+
+.hs-readout div {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.hs-readout-label {
+  color: var(--muted);
+  font-size: var(--step-small);
+}
+
+.hs-readout-value {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: var(--step-lead);
+  transition: color 240ms ease;
+}
+
+.hs-readout-value.is-off {
+  color: var(--naughty);
+}
+
+/* Scrubber */
+.hs-scrub {
+  display: grid;
+  gap: 10px;
+  padding: 20px 20px 18px;
+}
+
+.hs-scrub input[type='range'] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.hs-scrub input[type='range']::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(to right, var(--accent) var(--p), var(--surface-2) var(--p)); /* taste-skill-ignore: a two-tone progress fill, hard stop, not a gradient */
+}
+
+.hs-scrub input[type='range']::-moz-range-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--surface-2);
+}
+
+.hs-scrub input[type='range']::-moz-range-progress {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+
+.hs-scrub input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -8px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink);
+  transition: transform 120ms var(--ease-out);
+}
+
+.hs-scrub input[type='range']::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+.hs-scrub input[type='range']:active::-webkit-slider-thumb {
+  transform: scale(1.12);
+}
+
+.hs-ticks {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hs-ticks button {
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--step-small);
+  transition: color 150ms ease;
+}
+
+.hs-ticks button:hover,
+.hs-ticks .is-current button {
+  color: var(--ink);
+}
+
+.hs-ticks .is-current button {
+  font-weight: 600;
+}
+
+@media (max-width: 1000px) {
+  .history-scrub {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: 96px;
+  }
+}
+
+@media (max-width: 640px) {
+  .hs-logos {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .hs-logos li {
+    height: 34px;
+    font-size: 12px;
+  }
+
+  .hs-readout {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .hs-readout div:last-child {
+    display: none;
+  }
+
+  .hs-ticks li:not(:first-child):not(:last-child):not(.is-current) {
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hs-logos li {
+    transition: none;
+  }
+}

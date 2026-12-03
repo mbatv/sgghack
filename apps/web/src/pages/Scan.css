@@ -15,7 +15,7 @@
 }
 
 .scan-title h1 {
-  font-size: clamp(2rem, 1.2rem + 3vw, 4rem);
+  font-size: clamp(1.75rem, 1.2rem + 1.4vw, 2.75rem);
 }
 
 .scan-url {
@@ -363,6 +363,39 @@
 
 .verdict-summary {
   max-width: 48ch;
+}
+
+.verdict-latest {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.verdict-latest-label {
+  color: var(--muted);
+  font-size: var(--step-small);
+}
+
+.verdict-latest-text {
+  font-weight: 600;
+  animation: latest-in 260ms var(--ease-out);
+}
+
+.verdict-idle .verdict-latest-text.is-flag {
+  color: var(--naughty);
+}
+
+@keyframes latest-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .verdict-latest-text {
+    animation: none;
+  }
 }
 
 .verdict-progress-label {

@@ -1,41 +1,77 @@
+/* One grid for the whole page: text starts on the margin or on the 4/12 line. */
 .home {
   position: relative;
   z-index: 1;
+  --split: minmax(0, 4fr) minmax(0, 8fr);
+  --split-gap: 40px;
 }
 
+/* Hero */
 .hero {
   display: grid;
   gap: 36px;
-  padding-top: clamp(32px, 7svh, 88px);
-  padding-bottom: 120px;
+  padding-top: clamp(24px, 5svh, 64px);
+}
+
+.hero-top {
+  display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+  gap: var(--split-gap);
+  align-items: end;
 }
 
 .hero-title {
-  font-size: clamp(2.25rem, 1.2rem + 3.4vw, 4.25rem);
+  font-size: clamp(2rem, 0.9rem + 4.8vw, 5.25rem);
 }
 
 .hero-sub {
-  font-size: var(--step-lead);
-  line-height: 1.4;
-  color: var(--ink);
-}
-
-.scan-form {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
-  gap: var(--gap);
-  align-items: start;
-  margin-top: 16px;
+  gap: 12px;
+  padding-bottom: 6px;
 }
 
-.url-field {
+.hero-sub p:first-child {
+  font-size: var(--step-body);
+  line-height: 1.5;
+  max-width: 44ch;
+}
+
+.hero-aside {
+  color: var(--accent);
+}
+
+.hero-split {
+  display: grid;
+  grid-template-columns: var(--split);
+  gap: var(--split-gap);
+  align-items: start;
+}
+
+.hero-left {
+  display: grid;
+  gap: 40px;
+}
+
+/* Upload form, stacked in the hero's left column */
+.scan-form {
   display: grid;
   gap: 8px;
 }
 
+.url-field,
+.submit-col {
+  display: grid;
+  gap: 8px;
+}
+
+.hero-left .dropzone,
+.url-field input,
+.scan-btn {
+  height: 64px;
+}
+
 .url-field input {
   width: 100%;
-  height: 76px;
   padding: 0 20px;
   border: 0;
   border-radius: var(--radius);
@@ -52,55 +88,40 @@
   color: var(--muted);
 }
 
-.submit-col {
-  display: grid;
-  gap: 8px;
-}
-
 .scan-btn {
-  height: 76px;
-  padding: 0 32px;
+  width: 100%;
+  padding: 0 24px;
   font-size: var(--step-lead);
 }
 
-@media (max-width: 900px) {
-  .scan-form {
-    grid-template-columns: 1fr;
-  }
-
-  .scan-btn {
-    width: 100%;
-  }
-}
-
-.hero-title {
-  max-width: 17ch;
-}
-
-.hero-sub {
+.hero-sources {
   display: grid;
-  gap: 14px;
+  gap: 16px;
+  margin: 0;
 }
 
-.hero-sub p:first-child {
-  max-width: 46ch;
+.hero-sources dt {
+  font-weight: 600;
 }
 
-.hero-aside {
-  color: var(--accent);
-  font-size: var(--step-body);
+.hero-sources dd {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: var(--step-small);
+  line-height: 1.5;
 }
 
+/* Sections */
 .section-title {
-  font-size: clamp(1.75rem, 1rem + 2.6vw, 3.25rem);
+  font-size: clamp(1.75rem, 1rem + 2.4vw, 3.25rem);
 }
 
 .report {
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  gap: 40px;
+  grid-template-columns: var(--split);
+  gap: var(--split-gap);
   padding-block: 160px;
 }
 
@@ -112,10 +133,10 @@
 }
 
 .report-list dt {
+  margin-bottom: 10px;
   font-size: var(--step-lead);
   font-weight: 600;
   line-height: 1.25;
-  margin-bottom: 10px;
 }
 
 .report-list dd {
@@ -149,60 +170,29 @@
   font-size: var(--step-small);
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1000px) {
+  .hero-top,
+  .hero-split,
   .report {
-    grid-template-columns: 1fr;
-    padding-block: 96px;
+    grid-template-columns: minmax(0, 1fr);
   }
 
+  .hero-top {
+    gap: 20px;
+  }
+
+  .hero-sources {
+    display: none;
+  }
+
+  .report {
+    padding-block: 96px;
+  }
+}
+
+@media (max-width: 640px) {
   .report-list {
     grid-template-columns: 1fr;
     gap: 28px;
   }
-}
-
-.hero-split {
-  display: grid;
-  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
-  gap: 40px;
-  align-items: start;
-}
-
-.hero-left {
-  display: grid;
-  gap: 28px;
-}
-
-.hero-left .hero-sub {
-  font-size: var(--step-body);
-}
-
-.hero-left .hero-sub p:first-child {
-  font-size: var(--step-lead);
-  line-height: 1.35;
-}
-
-.hero-left .scan-form {
-  grid-template-columns: 1fr;
-  margin-top: 0;
-}
-
-.hero-left .scan-btn {
-  width: 100%;
-}
-
-@media (max-width: 1000px) {
-  .hero-split {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.hero-left .dropzone,
-.hero-left .url-field input,
-.hero-left .scan-btn {
-  height: 64px;
-}
-
-.hero-left .scan-form {
-  gap: 8px;
 }

@@ -29,6 +29,7 @@ export function VerdictPanel({ claims, verdict }: { claims: Claim[]; verdict: Ve
   const copy = useCopy()
   const checked = claims.filter((c) => c.status !== 'pending').length
   const count = (s: Claim['status']) => claims.filter((c) => c.status === s).length
+  const latestFlag = [...claims].reverse().find((c) => c.status === 'contradicted')
   const tone = verdict ? { nice: 'nice', naughty: 'naughty', check_twice: 'check' }[verdict.label] : 'idle'
 
   return (
@@ -61,6 +62,12 @@ export function VerdictPanel({ claims, verdict }: { claims: Claim[]; verdict: Ve
             <div className="progress" aria-hidden="true">
               <span style={{ transform: `scaleX(${claims.length ? checked / claims.length : 0})` }} />
             </div>
+            <p className="verdict-latest">
+              <span className="verdict-latest-label">Latest flag</span>
+              <span className={`verdict-latest-text${latestFlag ? ' is-flag' : ''}`} key={latestFlag?.id ?? 'none'}>
+                {latestFlag ? latestFlag.text : 'Nothing contradicted so far'}
+              </span>
+            </p>
           </motion.div>
         )}
       </AnimatePresence>

@@ -6,7 +6,7 @@ import { api } from '../api/client'
 import { useCredits } from '../credits'
 import { useCopy } from '../copy'
 import { Dropzone } from '../components/Dropzone'
-import { HowItWorks } from '../components/HowItWorks'
+import { HistoryScrub } from '../components/HistoryScrub'
 import { AgentConsole } from '../components/AgentConsole'
 import { PlanTiles } from '../components/PlanTiles'
 import './Home.css'
@@ -81,19 +81,20 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
   return (
     <main className="home">
       <section className="hero wrap">
-        <motion.h1 className="hero-title display" variants={rise} initial="hidden" animate="show" custom={0}>
-          Due diligence in minutes
-        </motion.h1>
+        <div className="hero-top">
+          <motion.h1 className="hero-title display" variants={rise} initial="hidden" animate="show" custom={0}>
+            Due diligence in minutes
+          </motion.h1>
+          <motion.div className="hero-sub" variants={rise} initial="hidden" animate="show" custom={1}>
+            <p>
+              Elfred reads a pitch deck and checks every claim against the web, the company’s own site history and
+              its competitors. Each finding links to its source.
+            </p>
+            {copy.aside && <p className="hero-aside">{copy.aside}</p>}
+          </motion.div>
+        </div>
         <div className="hero-split">
           <div className="hero-left">
-            <motion.div className="hero-sub" variants={rise} initial="hidden" animate="show" custom={1}>
-              <p>
-                Elfred checks every claim in a deck against the web, the company’s own site history and its
-                competitors, with a source for each finding.
-              </p>
-              {copy.aside && <p className="hero-aside">{copy.aside}</p>}
-            </motion.div>
-
             <motion.form className="scan-form" onSubmit={submit} variants={rise} initial="hidden" animate="show" custom={2}>
               <Dropzone file={file} onFile={setFile} />
               <div className="url-field">
@@ -121,14 +122,28 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
                 <p className="field-hint">{error ?? 'Uses 1 report credit'}</p>
               </div>
             </motion.form>
+            <motion.dl className="hero-sources" variants={rise} initial="hidden" animate="show" custom={3}>
+              <div>
+                <dt>Sources</dt>
+                <dd>Pitch deck, web search, company website, Time Machine archive, people profiles, funding data</dd>
+              </div>
+              <div>
+                <dt>Under the hood</dt>
+                <dd>Keenable search, fetch and Time Machine. Claude for reading and reasoning.</dd>
+              </div>
+              <div>
+                <dt>Typical run</dt>
+                <dd>15–40 claims, about 2 minutes, every finding linked</dd>
+              </div>
+            </motion.dl>
           </div>
-          <motion.div className="hero-right" variants={rise} initial="hidden" animate="show" custom={3}>
+          <motion.div className="hero-right" variants={rise} initial="hidden" animate="show" custom={2}>
             <AgentConsole />
           </motion.div>
         </div>
       </section>
 
-      <HowItWorks />
+      <HistoryScrub />
 
       <section className="report wrap" aria-labelledby="report-title">
         <h2 id="report-title" className="section-title display">
