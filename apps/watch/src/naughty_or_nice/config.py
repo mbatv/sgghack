@@ -27,6 +27,7 @@ class Settings:
     # A user-level Anthropic key (not scoped to a workspace) needs the workspace named on every request.
     anthropic_workspace_id: str = field(default_factory=lambda: _env("ANTHROPIC_WORKSPACE_ID"))
     anthropic_model: str = field(default_factory=lambda: _env("ELFRED_MODEL", "claude-opus-5-5"))
+    anthropic_fast_model: str = field(default_factory=lambda: _env("ELFRED_FAST_MODEL", "claude-haiku-5-5"))
     anthropic_effort: str = field(default_factory=lambda: _env("ELFRED_EFFORT", "low"))
     db_path: Path = field(default_factory=lambda: Path(_env("DB_PATH", str(ROOT / "data" / "nice.db"))))
     signing_key_path: Path = field(

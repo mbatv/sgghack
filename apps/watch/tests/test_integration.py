@@ -646,3 +646,64 @@ def test_unseen_website_is_a_one_off_report_without_a_watchlist(stack, monkeypat
     company_id = report["companyId"]
     assert c.get(f"/api/companies/{company_id}").get_json()["company"]["verdict"]["status"] in ("nice", "naughty", "check_twice")
     assert stack.r.db.all("SELECT 1 FROM pages WHERE company_id = ? AND monitor_id IS NOT NULL", (company_id,)) == []
+
+
+class LiveClaude(DeckClaude):
+    """Records calls; the fast model says 'unverified', the main model says `deep`."""
+
+    def __init__(self, deep, fast):
+        super().__init__()
+        self.deep, self.fast, self.parses, self.creates = deep, fast, [], []
+
+    async def parse(self, **kw):
+        self.parses.append(kw)
+        return await super().parse(**kw)
+
+    async def create(self, *, messages, **kw):
+        self.creates.append(kw)
+        status = "unverified" if kw["model"] == self.fast else self.deep
+        sources = json.loads(messages[0]["content"].split("\n\n", 1)[1])
+        idx = next(i for i, x in enumerate(sources) if "€49" in x["text"])
+        evidence = [{"source": idx, "quote": "Pro: €49 / month"}] if status != "unverified" else []
+        body = {"status": status, "reasoning": "Snippet check.", "evidence": evidence}
+        return SimpleNamespace(content=[SimpleNamespace(type="text", text=json.dumps(body))])
+
+
+@pytest.mark.parametrize("deep", ["supported", "unverified"])
+def test_live_quick_verdict_then_update_only_if_status_differs(stack, monkeypatch, deep):
+    from naughty_or_nice import elfred
+
+    c, r, f = stack.client, stack.r, stack.f
+    h = {"x-user-id": "live-fast-" + deep}
+    fast_model = r.s.anthropic_fast_model
+    assert fast_model != r.s.anthropic_model
+    claude = LiveClaude(deep, fast_model)
+    monkeypatch.setattr(elfred, "make_client", lambda **_: claude)
+    searches = []
+
+    async def search(query, **_):
+        searches.append(query)
+        return SimpleNamespace(results=[SimpleNamespace(url="https://acme.test/pricing", title="Pricing", published_at="",
+                                                        snippet="Pro: €49 / month")])
+
+    monkeypatch.setattr(f.keenable, "search", search, raising=False)
+    c.get("/api/me", headers=h)
+    r.db.run("UPDATE web_users SET live_credits = 1 WHERE uid = ?", (h["x-user-id"],))
+    room = c.post("/api/live", headers=h).get_json()["room"]
+    assert c.post(f"/api/live/{room}/transcript", json={"text": "Our Pro plan cost €49."}, headers=h).status_code == 202
+    wait_for(lambda: len(claude.creates) == 2, timeout=10)
+    time.sleep(0.3)  # let the last event land
+    events = c.get(f"/api/live/{room}/recent").get_json()
+    claims = [e["claim"] for e in events if e["type"] == "claim"]
+    assert [x["status"] for x in claims] == ["pending", "unverified", *(["supported"] if deep == "supported" else [])]
+    assert len({x["id"] for x in claims}) == 1 and len(searches) == 1  # one search reused by both passes
+    assert claude.parses[0]["model"] == fast_model and "output_config" not in claude.parses[0]
+    fast, slow = claude.creates
+    assert fast["model"] == fast_model and fast["output_config"] == {"format": {"type": "json_schema", "schema": scans_judge()}}
+    assert slow["model"] == r.s.anthropic_model and slow["output_config"]["effort"] == "low"
+
+
+def scans_judge():
+    from naughty_or_nice.scans import JUDGE
+
+    return JUDGE
