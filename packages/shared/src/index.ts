@@ -73,12 +73,21 @@ export type ScanEvent =
   | { type: 'error'; message: string; refunded: boolean }
   | { type: 'done' }
 
-export type Product = 'single' | 'pack10' | 'founder'
+// Live mode: a phone/laptop listens to the pitch, the glasses show verdicts.
+// Streamed over SSE from GET /api/live/:room/events. A claim is sent pending first, then again (same id) once checked.
+export type LiveEvent =
+  | { type: 'status'; listening: boolean }
+  | { type: 'transcript'; text: string }
+  | { type: 'claim'; claim: Claim; said: string }
+  | { type: 'error'; message: string }
+
+export type Product = 'single' | 'pack10' | 'founder' | 'live'
 
 export const PRODUCTS: Record<Product, { name: string; priceEur: number; credits: number }> = {
   single: { name: 'Single report', priceEur: 15, credits: 1 },
   pack10: { name: 'Investor pack', priceEur: 99, credits: 10 },
   founder: { name: 'Founder self-check', priceEur: 29, credits: 1 },
+  live: { name: 'Live meeting', priceEur: 49, credits: 1 }, // a live credit, separate from report credits
 }
 
 // Endpoints (all JSON unless noted; every request sends header `x-user-id`):
@@ -87,4 +96,11 @@ export const PRODUCTS: Record<Product, { name: string; priceEur: number; credits
 // GET  /api/scans/:id        -> Scan
 // GET  /api/me               -> { credits: number }
 // POST /api/checkout         { product: Product } -> { checkoutUrl }
-// POST /api/webhooks/creem   CREEM checkout.completed -> adds credits
+// POST /api/webhooks/creem   CREEM checkout.completed -> adds credits (product 'live' adds a live credit)
+//
+// Live mode:
+// POST /api/live                     -> { room } | 402 { error: 'no_credits' }   (spends one live credit)
+// POST /api/live/:room/transcript    { text } -> 202; extract claims from the sentence, verify each one
+// GET  /api/live/:room/events        SSE stream of LiveEvent; replays the last 10 events on connect.
+//                                    No auth: the glasses page only knows the room. Room 'demo' always exists.
+// GET  /api/me also returns { liveCredits }
