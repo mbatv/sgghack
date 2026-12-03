@@ -18,6 +18,11 @@ const PLANS: { id: Product; who: string; includes: string[] }[] = [
     includes: ['One report on your own deck', 'Every flag with its source', 'Re-run after you fix it'],
   },
   {
+    id: 'live',
+    who: 'Verdicts in your glasses while the founder is still pitching.',
+    includes: ['One live meeting', 'Claims checked as they are said', 'Ray-Ban Display lens view'],
+  },
+  {
     id: 'pack10',
     who: 'For angels, scouts and small funds without an analyst.',
     includes: ['Ten full reports', 'Comparables table', 'Shareable report links', '€9.90 per report'],
@@ -65,7 +70,11 @@ export function PlanTiles({ compact = false }: { compact?: boolean }) {
                 </ul>
               </div>
               <button className="plan-buy" onClick={() => buy(p.id)} disabled={busy !== null}>
-                {busy === p.id ? 'Opening checkout…' : `Buy ${prod.credits === 1 ? '1 report' : `${prod.credits} reports`}`}
+                {busy === p.id
+                  ? 'Opening checkout…'
+                  : p.id === 'live'
+                    ? 'Buy 1 meeting'
+                    : `Buy ${prod.credits === 1 ? '1 report' : `${prod.credits} reports`}`}
                 <ArrowRight size={18} aria-hidden="true" />
               </button>
             </div>

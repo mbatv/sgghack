@@ -3,7 +3,13 @@ import { demoScan } from './fixtures/demo-scan'
 
 // In-page stand-in for the live backend: picks the fixture claim a sentence is about, or marks it unverified.
 const listeners = new Set<(e: LiveEvent) => void>()
-const emit = (e: LiveEvent) => listeners.forEach((l) => l(e))
+// Like the real endpoint, replay recent events to a new subscriber, so a line sent while connecting isn't lost.
+const recent: LiveEvent[] = []
+const emit = (e: LiveEvent) => {
+  recent.push(e)
+  if (recent.length > 10) recent.shift()
+  listeners.forEach((l) => l(e))
+}
 let seq = 0
 
 const KEYWORDS: [RegExp, string][] = [
@@ -23,6 +29,7 @@ const CLAIMY = /\d|million|billion|customers?|raised|pilot|team|revenue|growing|
 export function mockSubscribeLive(onEvent: (e: LiveEvent) => void): () => void {
   listeners.add(onEvent)
   onEvent({ type: 'status', listening: true })
+  recent.forEach(onEvent)
   return () => listeners.delete(onEvent)
 }
 
@@ -35,7 +42,7 @@ export async function mockSendTranscript(text: string): Promise<void> {
   const pending: Claim = { id, type: base?.type ?? 'traction', text, status: 'pending', sources: [] }
   setTimeout(() => emit({ type: 'claim', said: text, claim: pending }), 300)
   const done: Claim = base
-    ? { ...base, id, text }
+    ? { ...base, id, text, page: undefined } // said out loud, not on a deck page
     : { ...pending, status: 'unverified', reasoning: 'No public source found for this yet.', sources: [] }
   setTimeout(() => emit({ type: 'claim', said: text, claim: done }), 1800)
 }

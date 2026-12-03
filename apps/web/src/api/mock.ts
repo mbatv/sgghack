@@ -67,7 +67,8 @@ export const mockApi: Api = {
     return { credits: readCredits() }
   },
   async checkout(product: Product) {
-    writeCredits(readCredits() + PRODUCTS[product].credits)
+    // Live credits are separate from report credits; the mock doesn't gate live mode, so only reports are counted.
+    if (product !== 'live') writeCredits(readCredits() + PRODUCTS[product].credits)
     return { checkoutUrl: `/success?mock=1&product=${product}` }
   },
   async startLive() {

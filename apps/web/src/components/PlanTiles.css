@@ -1,6 +1,6 @@
 .plans {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 8px;
   align-items: end;
 }
@@ -14,16 +14,21 @@
 }
 
 .plan-1 {
-  min-height: 400px;
+  min-height: 380px;
   background: var(--surface);
 }
 
 .plan-2 {
-  min-height: 480px;
+  min-height: 440px;
   background: var(--surface-2);
 }
 
 .plan-3 {
+  min-height: 510px;
+  background: var(--surface);
+}
+
+.plan-4 {
   min-height: 580px;
   background: var(--accent);
   color: var(--accent-ink);
@@ -94,6 +99,12 @@
   font-size: var(--step-small);
 }
 
+@media (max-width: 1100px) {
+  .plans {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
 @media (max-width: 800px) {
   .plans {
     grid-template-columns: 1fr;
@@ -101,14 +112,16 @@
 
   .plan-1,
   .plan-2,
-  .plan-3 {
+  .plan-3,
+  .plan-4 {
     min-height: 0;
   }
 }
 
 .is-compact .plan-1,
 .is-compact .plan-2,
-.is-compact .plan-3 {
+.is-compact .plan-3,
+.is-compact .plan-4 {
   min-height: 0;
   height: 100%;
 }

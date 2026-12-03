@@ -8,6 +8,7 @@ import { TopBar } from './components/TopBar'
 import { Home } from './pages/Home'
 import { Scan } from './pages/Scan'
 import { Success } from './pages/Success'
+import { Live } from './pages/Live'
 import { PricingModal } from './components/PricingModal'
 
 function Shell() {
@@ -24,6 +25,10 @@ function Shell() {
         <Route path="/" element={<Home onNeedCredits={() => setPricing({ open: true, reason: 'You’re out of reports. Pick a pack to run this one.' })} />} />
         <Route path="/scan/:id" element={<Scan />} />
         <Route path="/success" element={<Success />} />
+        <Route
+          path="/live"
+          element={<Live onNeedCredits={() => setPricing({ open: true, reason: 'Live mode needs a live meeting pass.' })} />}
+        />
       </Routes>
       <PricingModal open={pricing.open} reason={pricing.reason} onClose={closePricing} />
     </>
