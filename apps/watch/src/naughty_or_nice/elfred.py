@@ -23,7 +23,8 @@ INSTRUCTIONS = {
     "pricing": (
         "List every plan or tier this pricing page offers. For each, give the name and the price for the period "
         "the page shows. A plan with 'Contact sales' or no visible price has amount null. A free plan has amount 0 "
-        "and is_free true. Ignore add-ons, discounts shown as crossed-out prices, and FAQ text. "
+        "and is_free true. Pay-per-transaction pricing (e.g. '3.9% + $0.40') is a plan: percent_fee 3.9, amount 0.40, "
+        "period 'usage'. Ignore add-ons, discounts shown as crossed-out prices, calculators, competitor comparisons and FAQ text. "
         "If the page lists no plans, return an empty list."
     ),
     "homepage": (

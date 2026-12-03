@@ -203,3 +203,54 @@ def test_verdict_states():
     old = {**recent, "occurred_at": "2026-03-01T00:00:00Z", "provisional": False}
     v = verdict([old], full, history_start="2025-01-01T00:00:00Z", now=NOW)
     assert v.status == "nice" and v.nice_streak_months == 9
+
+
+# ---- transaction-fee pricing (e.g. CREEM: "3.9% + $0.40") -------------------------------------------
+
+from naughty_or_nice.textmatch import percent_in_quote
+
+
+@pytest.mark.parametrize("pct,quote,ok", [(3.9, "3.9% + $0.40 per transaction", True), (3.9, "3,9 % + 0,40 €", True),
+                                          (4.5, "3.9% + $0.40", False), (3.9, "39% off", False)])
+def test_percent_in_quote(pct, quote, ok):
+    assert percent_in_quote(pct, quote) is ok
+
+
+def test_verify_fee_plan_and_invented_percent():
+    page = "Partner plan\n\nYou pay 3.9% + $0.40 per successful transaction."
+    ok = Plan(name="Partner plan", amount=0.40, currency="USD", period="usage", is_free=False, percent_fee=3.9,
+              quote="Partner plan")
+    kept, dropped = verify("pricing", PricingExtraction(plans=[ok]), page)
+    assert not kept and dropped[0]["drop_reason"] == "amount_not_in_quote"  # quote must hold the price
+    ok.quote, ok.name = "You pay 3.9% + $0.40 per successful transaction", "pay"
+    bad = ok.model_copy(update={"percent_fee": 2.9, "name": "transaction"})
+    kept, dropped = verify("pricing", PricingExtraction(plans=[ok, bad]), page)
+    assert [k["percent_fee"] for k in kept] == [3.9] and dropped[0]["drop_reason"] == "percent_not_in_quote"
+
+
+def fee(pct, fixed=0.40, name="Partner"):
+    return {"key": name_key(name), "name": name, "amount": fixed, "currency": "USD", "period": "usage",
+            "is_free": False, "percent_fee": pct, "quote": f"{pct}% + ${fixed}"}
+
+
+def test_fee_rise_and_cut():
+    ev = events_for_series("pricing", series([fee(3.9)], [fee(4.5)], [fee(4.5)], [fee(2.9)], [fee(2.9)]))
+    assert types(ev) == [("price_increase", "naughty"), ("price_decrease", "nice")]
+    assert "3.9% + USD 0.4 per transaction" in ev[0].reason and "4.5%" in ev[0].reason
+
+
+def test_fee_parts_moving_opposite_ways_is_neutral():
+    ev = events_for_series("pricing", series([fee(3.9, 0.40)], [fee(3.5, 0.60)], [fee(3.5, 0.60)]))
+    assert types(ev) == [("billing_changed", "neutral")]
+
+
+def test_fixed_part_change_with_same_percent():
+    ev = events_for_series("pricing", series([fee(3.9, 0.40)], [fee(3.9, 0.50)], [fee(3.9, 0.50)]))
+    assert types(ev) == [("price_increase", "naughty")]
+
+
+def test_percent_only_plan_is_not_free():
+    ev = events_for_series("pricing", series([fee(3.9, 0)], [], [fee(3.9, 0)], [fee(3.9, 0)]))
+    assert ev == []
+    ev = events_for_series("pricing", series([fee(3.9, 0), plan("Pro", 49)], [plan("Pro", 49)], [plan("Pro", 49)]))
+    assert types(ev) == [("plan_removed", "naughty")]  # not "free tier removed"

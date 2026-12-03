@@ -14,11 +14,11 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from .textmatch import amount_in_quote, name_key, normalise, quote_on_page, text_in_quote
+from .textmatch import amount_in_quote, name_key, normalise, percent_in_quote, quote_on_page, text_in_quote
 
 Kind = Literal["pricing", "homepage", "customers"]
 KINDS: tuple[str, ...] = ("pricing", "homepage", "customers")
-EXTRACTOR_VERSION = "elfred-1"
+EXTRACTOR_VERSION = "elfred-2"
 
 
 class Plan(BaseModel):
@@ -27,6 +27,7 @@ class Plan(BaseModel):
     currency: str | None = Field(description="ISO code (EUR, USD, GBP) or null if unknown.")
     period: Literal["month", "year", "one_time", "usage", "unknown"] = Field(description="Billing period of `amount`.")
     is_free: bool = Field(description="True only if the page presents this plan as free.")
+    percent_fee: float | None = Field(default=None, description="For pay-per-transaction pricing, the percentage fee, e.g. 3.9 for '3.9% + $0.40'. The fixed part goes in amount with period 'usage'. Null if there is no percentage.")
     quote: str = Field(description="Verbatim text copied from the page that shows this plan's name and price. Copy it exactly; do not paraphrase.")
 
 
@@ -81,6 +82,8 @@ def verify(kind: str, extraction: BaseModel, content: str) -> tuple[list[dict], 
                 drop(fact, "name_not_in_quote")
             elif not amount_in_quote(p.amount, p.quote):
                 drop(fact, "amount_not_in_quote")
+            elif p.percent_fee is not None and not percent_in_quote(p.percent_fee, p.quote):
+                drop(fact, "percent_not_in_quote")
             elif p.is_free and p.amount not in (None, 0):
                 drop(fact, "free_with_price")
             elif fact["key"] in seen:

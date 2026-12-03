@@ -105,6 +105,24 @@ def amount_in_quote(amount: float | Decimal | None, quote: str) -> bool:
     return target in _decimal_candidates(quote)
 
 
+_PCT = re.compile(r"(\d+(?:[.,]\d+)?)\s*%")
+
+
+def percent_in_quote(percent: float, quote: str) -> bool:
+    """True if the quote states this percentage, e.g. 3.9 in '3.9% + $0.40' (or '3,9 %')."""
+    try:
+        target = Decimal(str(percent)).normalize()
+    except InvalidOperation:
+        return False
+    for raw in _PCT.findall(normalise(quote)):
+        try:
+            if Decimal(raw.replace(",", ".")).normalize() == target:
+                return True
+        except InvalidOperation:
+            pass
+    return False
+
+
 _SUFFIXES = re.compile(r"\b(inc|llc|ltd|limited|gmbh|oy|ab|sa|plc|corp|corporation|co|company|bv|ag)\b\.?", re.I)
 
 

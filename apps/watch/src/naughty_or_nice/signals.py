@@ -63,19 +63,28 @@ def _parse(ts: str) -> datetime:
 
 def _plan_state(f: dict) -> tuple:
     amount = None if f.get("amount") is None else round(float(f["amount"]), 2)
-    return (amount, f.get("currency"), f.get("period"), bool(f.get("is_free")))
+    pct = None if f.get("percent_fee") is None else round(float(f["percent_fee"]), 3)
+    return (amount, f.get("currency"), f.get("period"), bool(f.get("is_free")), pct)
+
+
+def _is_free(state: tuple) -> bool:
+    amount, _cur, _per, free, pct = state
+    return bool(free) or (amount == 0 and pct is None)
 
 
 def _money(f: dict | None) -> str:
     if not f:
         return "-"
-    if f.get("is_free") or f.get("amount") == 0:
+    if f.get("is_free") or (f.get("amount") == 0 and f.get("percent_fee") is None):
         return "free"
     if f.get("amount") is None:
         return "no public price"
-    period = {"month": "/month", "year": "/year", "one_time": " one-time", "usage": " (usage)"}.get(f.get("period") or "", "")
+    period = {"month": "/month", "year": "/year", "one_time": " one-time", "usage": " per transaction"}.get(f.get("period") or "", "")
     cur = f.get("currency") or ""
-    return f"{cur} {f['amount']:g}{period}".strip()
+    fixed = f"{cur} {f['amount']:g}".strip()
+    if f.get("percent_fee") is not None:
+        return f"{f['percent_fee']:g}% + {fixed}{period}" if f["amount"] else f"{f['percent_fee']:g}%{period}"
+    return f"{fixed}{period}"
 
 
 def _smooth(columns: dict[str, list[Hashable]]) -> tuple[dict[str, list[Hashable]], list[tuple[str, int]]]:
@@ -187,7 +196,7 @@ def _pricing_events(obs: list[Obs]) -> list[Event]:
             if r in renamed:
                 continue
             before, bref = _last_real(r, t - 1, raw[r], smooth[r], by_obs, obs)
-            was_free = bool(smooth[r][t - 1][3]) or smooth[r][t - 1][0] == 0
+            was_free = _is_free(smooth[r][t - 1])
             etype, reason = (
                 ("free_tier_removed", f"Free plan '{before['name'] if before else r}' removed")
                 if was_free
@@ -199,7 +208,7 @@ def _pricing_events(obs: list[Obs]) -> list[Event]:
             if a in renamed:
                 continue
             after = by_obs[t].get(a)
-            is_free = bool(smooth[a][t][3]) or smooth[a][t][0] == 0
+            is_free = _is_free(smooth[a][t])
             if is_free:
                 events.append(Event("pricing", "free_tier_added", "nice", f"Free plan '{after['name'] if after else a}' added",
                                     obs[t].at, a, None, after, obs[t - 1].ref, obs[t].ref, provisional))
@@ -214,8 +223,8 @@ def _pricing_events(obs: list[Obs]) -> list[Event]:
             before, bref = _last_real(k, t - 1, raw[k], smooth[k], by_obs, obs)
             after = by_obs[t].get(k)
             name = (after or before or {}).get("name", k)
-            p_amt, p_cur, p_per, p_free = prev
-            c_amt, c_cur, c_per, c_free = cur
+            p_amt, p_cur, p_per, p_free, p_pct = prev
+            c_amt, c_cur, c_per, c_free, c_pct = cur
             if p_free and not c_free and (c_amt or 0) > 0:
                 ev = ("free_plan_now_paid", "naughty", f"'{name}' was free, now {_money(after)}")
             elif not p_free and c_free:
@@ -224,8 +233,17 @@ def _pricing_events(obs: list[Obs]) -> list[Event]:
                 ev = ("price_hidden", "naughty", f"'{name}' price ({_money(before)}) no longer shown")
             elif p_amt is None and c_amt is not None:
                 ev = ("price_published", "nice", f"'{name}' now shows its price: {_money(after)}")
-            elif p_cur != c_cur or p_per != c_per:
+            elif p_cur != c_cur or p_per != c_per or (p_pct is None) != (c_pct is None):
                 ev = ("billing_changed", "neutral", f"'{name}' billing changed: {_money(before)} -> {_money(after)}")
+            elif p_pct != c_pct:
+                # Fee pricing: the percentage decides. If the fixed part moved the other way, call it neutral.
+                up = c_pct > p_pct
+                fixed_other_way = p_amt is not None and c_amt is not None and c_amt != p_amt and (c_amt > p_amt) != up
+                if fixed_other_way:
+                    ev = ("billing_changed", "neutral", f"'{name}' fees changed both ways: {_money(before)} -> {_money(after)}")
+                else:
+                    ev = ("price_increase" if up else "price_decrease", "naughty" if up else "nice",
+                          f"'{name}' fee {'up' if up else 'down'}: {_money(before)} -> {_money(after)}")
             elif c_amt > p_amt:
                 pct = (c_amt - p_amt) / p_amt * 100 if p_amt else 0
                 ev = ("price_increase", "naughty", f"'{name}' price up {pct:.0f}%: {_money(before)} -> {_money(after)}")

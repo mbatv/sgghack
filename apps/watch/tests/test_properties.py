@@ -11,9 +11,11 @@ NAUGHTY_TYPES = {"plan_removed", "free_tier_removed", "free_plan_now_paid", "pri
                  "customer_removed", "positioning_churn"}
 
 plan_st = st.builds(
-    lambda name, amount, period: {"key": name_key(name), "name": name, "amount": amount, "currency": "EUR",
-                                  "period": period, "is_free": amount == 0, "quote": f"{name} {amount}"},
-    st.sampled_from(NAMES), st.sampled_from([None, 0, 9, 19, 49, 99]), st.sampled_from(["month", "year"]),
+    lambda name, amount, period, pct: {"key": name_key(name), "name": name, "amount": amount, "currency": "EUR",
+                                       "period": period, "is_free": amount == 0 and pct is None, "percent_fee": pct,
+                                       "quote": f"{name} {amount} {pct}"},
+    st.sampled_from(NAMES), st.sampled_from([None, 0, 9, 19, 49, 99]), st.sampled_from(["month", "year", "usage"]),
+    st.sampled_from([None, None, 2.9, 3.9, 4.5]),
 )
 
 
