@@ -144,8 +144,9 @@ export function Live({ onNeedCredits }: { onNeedCredits: () => void }) {
   useEffect(() => {
     if (!speak || !('speechSynthesis' in window)) return
     for (const { claim } of live.claims) {
-      if (claim.status === 'pending' || spoken.current.has(claim.id)) continue
-      spoken.current.add(claim.id)
+      const key = `${claim.id}:${claim.status}` // a changed verdict is read again
+      if (claim.status === 'pending' || spoken.current.has(key)) continue
+      spoken.current.add(key)
       const u = new SpeechSynthesisUtterance(`${copy.status[claim.status]}. ${claim.reasoning ?? claim.text}`)
       u.rate = 1.05
       speechSynthesis.speak(u)
@@ -155,7 +156,7 @@ export function Live({ onNeedCredits }: { onNeedCredits: () => void }) {
   useEffect(() => {
     if (!speak) {
       // don't read out the backlog when it's switched on
-      live.claims.forEach((c) => c.claim.status !== 'pending' && spoken.current.add(c.claim.id))
+      live.claims.forEach((c) => c.claim.status !== 'pending' && spoken.current.add(`${c.claim.id}:${c.claim.status}`))
       if ('speechSynthesis' in window) speechSynthesis.cancel()
     }
   }, [speak, live.claims])

@@ -11,8 +11,9 @@ const WORD: Record<string, string> = {
 }
 
 export function speakVerdict(claim: Claim) {
-  if (!('speechSynthesis' in window) || claim.status === 'pending' || spoken.has(claim.id)) return
-  spoken.add(claim.id)
+  const key = `${claim.id}:${claim.status}` // a changed verdict is read again
+  if (!('speechSynthesis' in window) || claim.status === 'pending' || spoken.has(key)) return
+  spoken.add(key)
   const detail = claim.reasoning ? `. ${claim.reasoning.split(/(?<=\.)\s/)[0]}` : ''
   const u = new SpeechSynthesisUtterance(`${WORD[claim.status]}${detail}`)
   u.rate = 1.1

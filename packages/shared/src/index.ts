@@ -81,7 +81,7 @@ export type ScanEvent =
   | { type: 'done' }
 
 // Live mode: a phone/laptop listens to the pitch, the glasses show verdicts.
-// Streamed over SSE from GET /api/live/:room/events. A claim is sent pending first, then again (same id) once checked.
+// Streamed over SSE from GET /api/live/:room/events. A claim is sent pending first, then with a quick verdict, then again (same id) only if the deeper check changes the status.
 export type LiveEvent =
   | { type: 'status'; listening: boolean }
   | { type: 'transcript'; text: string }
