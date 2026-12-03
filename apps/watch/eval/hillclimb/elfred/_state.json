@@ -1,0 +1,88 @@
+{
+  "current_round": 5,
+  "reps": 2,
+  "goal": {
+    "target": "f1",
+    "direction": "higher",
+    "hold": [
+      "precision",
+      "cost_usd"
+    ]
+  },
+  "approve_each_round": false,
+  "best": {
+    "round": 5,
+    "test_score": 1.0
+  },
+  "train_ids": [
+    "pric-creem-2025-03-27",
+    "pric-creem-2026-08-17",
+    "pric-creem-2026-12-03",
+    "pric-framer-2026-05-15",
+    "pric-keenable-2026-12-03",
+    "pric-lovable-2025-03-23",
+    "pric-lovable-2025-11-09",
+    "pric-lovable-2026-12-03",
+    "pric-verda-2026-11-28",
+    "pric-verda-2026-12-03",
+    "home-creem-2026-12-03",
+    "home-keenable-2026-04-04",
+    "home-lovable-2025-01-12",
+    "home-lovable-2026-12-03",
+    "home-verda-2026-12-03",
+    "cust-framer-2026-11-27",
+    "cust-keenable-2026-12-03",
+    "cust-lovable-2025-03-21",
+    "cust-lovable-2026-11-30",
+    "cust-verda-2026-11-30"
+  ],
+  "test_ids": [
+    "pric-framer-2025-03-24",
+    "pric-framer-2026-12-03",
+    "pric-keenable-2026-08-31",
+    "pric-keenable-2026-11-30",
+    "pric-verda-2026-06-29",
+    "home-creem-2025-03-27",
+    "home-framer-2026-12-03",
+    "home-keenable-2026-12-03",
+    "cust-creem-2025-04-19",
+    "cust-creem-2026-10-30"
+  ],
+  "harness_paths": [
+    "eval/run_eval.py",
+    "eval/gold.jsonl",
+    "eval/cases.jsonl"
+  ],
+  "metrics": [
+    {
+      "id": "f1",
+      "kind": "float",
+      "label": "F1"
+    },
+    {
+      "id": "precision",
+      "kind": "float",
+      "label": "Precision"
+    },
+    {
+      "id": "recall",
+      "kind": "float",
+      "label": "Recall"
+    }
+  ],
+  "perf_fields": [
+    {
+      "id": "cost_usd",
+      "label": "Cost",
+      "unit": "$"
+    },
+    {
+      "id": "latency_s",
+      "label": "Latency",
+      "unit": "s"
+    }
+  ],
+  "budget_usd": 20,
+  "spent_usd": 8.76,
+  "note": "Baseline failures on all 30 cases were read before this split was drawn."
+}

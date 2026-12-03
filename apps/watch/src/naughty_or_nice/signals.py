@@ -14,6 +14,7 @@ Rules that keep the list trustworthy:
 from __future__ import annotations
 
 import hashlib
+import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Callable, Hashable
@@ -22,6 +23,9 @@ from .textmatch import headline_similarity, similar_names
 
 ABSENT = None  # state of an item that is not on the page
 POLISH_THRESHOLD = 80.0  # headline similarity at or above this is wording polish, not a new message
+# Rewording a homepage twice in six months is normal startup iteration; reported, but not held against anyone.
+# Set to "naughty" to count it.
+CHURN_LABEL = "neutral"
 CHURN_WINDOW_DAYS = 180
 SHARP_DROP_MIN = 3
 SHARP_DROP_SHARE = 0.5
@@ -61,10 +65,41 @@ def _parse(ts: str) -> datetime:
     return datetime.fromisoformat(ts.replace("Z", "+00:00"))
 
 
+_GENERIC = re.compile(r"\b(plan|plans|tier|tiers|pricing|package|subscription|edition)\b")
+
+
+_QTY = re.compile(r"^\s*\d+\s*x\s+")
+
+
+def _plan_key(f: dict) -> str:
+    k = _GENERIC.sub(" ", _QTY.sub("", f.get("key") or ""))  # "1x H100 SXM5 80GB" and "H100 SXM5 80GB" are one plan
+    return " ".join(k.split()) or (f.get("key") or "")
+
+
+def _rekey_plans(obs: list[Obs]) -> list[Obs]:
+    out = []
+    for o in obs:
+        seen: dict[str, dict] = {}
+        for f in o.facts or []:
+            seen.setdefault(_plan_key(f), {**f, "key": _plan_key(f)})
+        out.append(Obs(o.ref, o.at, list(seen.values())))
+    return out
+
+
 def _plan_state(f: dict) -> tuple:
+    if f.get("is_free") or (f.get("amount") == 0 and f.get("percent_fee") is None):
+        return (0.0, None, None, True, None)  # free is free, whatever billing period the page mentions
     amount = None if f.get("amount") is None else round(float(f["amount"]), 2)
     pct = None if f.get("percent_fee") is None else round(float(f["percent_fee"]), 3)
-    return (amount, f.get("currency"), f.get("period"), bool(f.get("is_free")), pct)
+    period = f.get("period") if f.get("period") not in ("unknown", "") else None
+    period = "usage" if period is None and (amount is not None or pct is not None) else period  # unlabelled metered price
+    return (amount, f.get("currency") or None, period, bool(f.get("is_free")), pct)
+
+
+def _differs(a, b) -> bool:
+    """A missing or 'unknown' value is compatible with anything: only two different known values differ."""
+    known = lambda x: x not in (None, "", "unknown")
+    return known(a) and known(b) and a != b
 
 
 def _is_free(state: tuple) -> bool:
@@ -79,7 +114,7 @@ def _money(f: dict | None) -> str:
         return "free"
     if f.get("amount") is None:
         return "no public price"
-    period = {"month": "/month", "year": "/year", "one_time": " one-time", "usage": " per transaction"}.get(f.get("period") or "", "")
+    period = {"month": "/month", "year": "/year", "one_time": " one-time", "usage": " usage-based"}.get(f.get("period") or "", "")
     cur = f.get("currency") or ""
     fixed = f"{cur} {f['amount']:g}".strip()
     if f.get("percent_fee") is not None:
@@ -102,8 +137,24 @@ def _smooth(columns: dict[str, list[Hashable]]) -> tuple[dict[str, list[Hashable
 
 
 def _usable(series: list[Obs]) -> list[Obs]:
-    ordered = sorted(series, key=lambda o: _parse(o.at))
-    return [o for o in ordered if o.facts]
+    """Snapshots with facts, one per UTC day: the most complete read of that day (most facts, latest on ties).
+    Live reads can render the same page differently seconds apart (a logo wall present in one, missing in the
+    next); within a day that is a rendering difference, not a business decision."""
+    ordered = sorted((o for o in series if o.facts), key=lambda o: _parse(o.at))
+    if not ordered:
+        return []
+    newest_day = _parse(ordered[-1].at).strftime("%Y-%m-%d")
+    by_day: dict[str, Obs] = {}
+    today: list[Obs] = []
+    for o in ordered:
+        day = _parse(o.at).strftime("%Y-%m-%d")
+        if day == newest_day:
+            # Today keeps every read: a live change shows at once (provisional) and a later read confirms it;
+            # a one-off sparse read in between is removed by blip smoothing.
+            today.append(o)
+        elif (best := by_day.get(day)) is None or len(o.facts) >= len(best.facts):
+            by_day[day] = o
+    return sorted(by_day.values(), key=lambda o: _parse(o.at)) + today
 
 
 def events_for_series(kind: str, series: list[Obs]) -> list[Event]:
@@ -166,6 +217,7 @@ def _merge_near_duplicates(cols: dict[str, list[Hashable]], by_obs: list[dict[st
 
 
 def _pricing_events(obs: list[Obs]) -> list[Event]:
+    obs = _rekey_plans(obs)
     raw, by_obs = _columns(obs, _plan_state)
     raw = _merge_near_duplicates(raw, by_obs)
     smooth, _ = _smooth(raw)
@@ -197,12 +249,15 @@ def _pricing_events(obs: list[Obs]) -> list[Event]:
                 continue
             before, bref = _last_real(r, t - 1, raw[r], smooth[r], by_obs, obs)
             was_free = _is_free(smooth[r][t - 1])
-            etype, reason = (
-                ("free_tier_removed", f"Free plan '{before['name'] if before else r}' removed")
-                if was_free
-                else ("plan_removed", f"Plan '{before['name'] if before else r}' ({_money(before)}) removed")
-            )
-            events.append(Event("pricing", etype, "naughty", reason, obs[t].at, r, before, None, bref, obs[t].ref, provisional))
+            ever_priced = any(st is not ABSENT and st[0] is not None for st in smooth[r][:t])
+            name = before["name"] if before else r
+            if was_free:
+                etype, label, reason = "free_tier_removed", "naughty", f"Free plan '{name}' removed"
+            elif ever_priced:
+                etype, label, reason = "plan_removed", "naughty", f"Plan '{name}' ({_money(before)}) removed"
+            else:  # only ever a name in a sentence: weak evidence of anything
+                etype, label, reason = "plan_no_longer_listed", "neutral", f"Plan '{name}' (never priced) no longer listed"
+            events.append(Event("pricing", etype, label, reason, obs[t].at, r, before, None, bref, obs[t].ref, provisional))
 
         for a in added:
             if a in renamed:
@@ -216,9 +271,22 @@ def _pricing_events(obs: list[Obs]) -> list[Event]:
                 events.append(Event("pricing", "plan_added", "neutral", f"Plan '{after['name'] if after else a}' ({_money(after)}) added",
                                     obs[t].at, a, None, after, obs[t - 1].ref, obs[t].ref, provisional))
 
+        # Every price gone at once while the plans remain: the page most likely did not render its prices
+        # (JavaScript, a template change), not a company hiding them. One neutral event, not a naughty burst.
+        hidden = [k for k in smooth if smooth[k][t - 1] is not ABSENT and smooth[k][t] is not ABSENT
+                  and smooth[k][t - 1][0] not in (None, 0) and smooth[k][t][0] is None]
+        priced_now = [k for k in smooth if smooth[k][t] is not ABSENT and smooth[k][t][0] not in (None, 0)]
+        all_prices_gone = len(hidden) >= 2 and not priced_now
+        if all_prices_gone:
+            events.append(Event("pricing", "prices_not_shown", "neutral",
+                                f"No prices shown for {len(hidden)} plans that had prices: needs a check before it counts",
+                                obs[t].at, "prices", None, None, obs[t - 1].ref, obs[t].ref, provisional,
+                                {"plans": hidden}))
         for k in smooth:
             prev, cur = smooth[k][t - 1], smooth[k][t]
             if prev is ABSENT or cur is ABSENT or prev == cur:
+                continue
+            if all_prices_gone and k in hidden:
                 continue
             before, bref = _last_real(k, t - 1, raw[k], smooth[k], by_obs, obs)
             after = by_obs[t].get(k)
@@ -233,7 +301,7 @@ def _pricing_events(obs: list[Obs]) -> list[Event]:
                 ev = ("price_hidden", "naughty", f"'{name}' price ({_money(before)}) no longer shown")
             elif p_amt is None and c_amt is not None:
                 ev = ("price_published", "nice", f"'{name}' now shows its price: {_money(after)}")
-            elif p_cur != c_cur or p_per != c_per or (p_pct is None) != (c_pct is None):
+            elif _differs(p_cur, c_cur) or _differs(p_per, c_per) or (p_pct is None) != (c_pct is None):
                 ev = ("billing_changed", "neutral", f"'{name}' billing changed: {_money(before)} -> {_money(after)}")
             elif p_pct != c_pct:
                 # Fee pricing: the percentage decides. If the fixed part moved the other way, call it neutral.
@@ -273,10 +341,12 @@ def _customer_events(obs: list[Obs]) -> list[Event]:
         provisional = t == last
         sharp = len(removed) >= SHARP_DROP_MIN and len(removed) >= SHARP_DROP_SHARE * max(before_n, 1)
 
-        if sharp and provisional:
+        if sharp:
+            # Half the list gone at once is a redesign or a broken read far more often than customers leaving.
             events.append(Event("customers", "customer_list_shrank", "neutral",
-                                f"{len(removed)} of {before_n} customer names gone at once: needs a re-check before it counts",
-                                obs[t].at, "list", None, None, obs[t - 1].ref, obs[t].ref, True,
+                                f"{len(removed)} of {before_n} customer names gone at once (redesign or partial read): "
+                                "not counted against the company",
+                                obs[t].at, "list", None, None, obs[t - 1].ref, obs[t].ref, provisional,
                                 {"removed": removed}))
         else:
             for r in removed:
@@ -321,7 +391,7 @@ def _headline_events(obs: list[Obs]) -> list[Event]:
         churn = last_change_at is not None and (_parse(obs[t].at) - _parse(last_change_at)).days <= CHURN_WINDOW_DAYS
         if churn:
             days = (_parse(obs[t].at) - _parse(last_change_at)).days
-            ev = Event("homepage", "positioning_churn", "naughty",
+            ev = Event("homepage", "positioning_churn", CHURN_LABEL,
                        f"Second change of message in {days} days: now '{after.get('text')}'",
                        obs[t].at, "headline", before, after, bref, obs[t].ref, t == len(obs) - 1)
         else:

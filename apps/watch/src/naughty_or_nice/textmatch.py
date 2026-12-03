@@ -67,6 +67,57 @@ def quote_on_page(quote: str, content: str) -> bool:
     return q in page_index(content)
 
 
+NEAR_CHARS = 600
+
+
+def name_near_quote(name: str, quote: str, content: str, window: int = NEAR_CHARS) -> bool:
+    """True if `name` appears on the page within `window` characters of where the quote is.
+    Pricing tables put a plan's name and its price in different cells, so no single quote holds both;
+    nearness on the page is what ties a name to a price."""
+    n = normalise(markdown_to_text(name)) or normalise(name)
+    q = normalise(markdown_to_text(quote)) or normalise(quote)
+    if not n or not q:
+        return False
+    squash = lambda x: "".join(ch for ch in x if ch.isalnum())
+    n_sq = squash(n)
+    for text in (normalise(markdown_to_text(content)), normalise(content)):
+        start = text.find(q)
+        while start != -1:
+            lo, hi = max(0, start - window), start + len(q) + window
+            near = text[lo:hi]
+            # Spacing-tolerant: "One simpleprice" on the page still names "One simple price".
+            if n in near or (len(n_sq) >= 4 and n_sq in squash(near)):
+                return True
+            start = text.find(q, start + 1)
+    return False
+
+
+def _display(text: str) -> str:
+    text = unicodedata.normalize("NFKC", text or "").translate(_FOLD)
+    return _WS.sub(" ", text).strip()
+
+
+def locate(text: str, content: str, min_chars: int = 8) -> str | None:
+    """Finds `text` on the page ignoring spacing, line breaks, punctuation and inline images, and returns the page's
+    own wording for that span (what a receipt quotes). Letters and digits must appear in the same order: nothing is
+    inferred. Used for headlines and names that wrap across lines or sit around an inline image."""
+    target = "".join(ch for ch in normalise(markdown_to_text(text) or text) if ch.isalnum())
+    if len(target) < min_chars:
+        return None
+    for page in (_display(markdown_to_text(content)), _display(content)):
+        squashed: list[str] = []
+        index: list[int] = []
+        for i, ch in enumerate(page):
+            low = ch.lower()
+            if ch.isalnum() and len(low) == 1:
+                squashed.append(low)
+                index.append(i)
+        pos = "".join(squashed).find(target)
+        if pos != -1:
+            return page[index[pos]: index[pos + len(target) - 1] + 1]
+    return None
+
+
 def text_in_quote(value: str, quote: str) -> bool:
     v = normalise(value)
     return bool(v) and v in normalise(markdown_to_text(quote) + " " + quote)
@@ -81,6 +132,11 @@ def _decimal_candidates(quote: str) -> set[Decimal]:
     p = Price.fromstring(quote)
     if p.amount is not None:
         found.add(p.amount.normalize())
+    for raw in _CENTS.findall(normalise(quote)):  # "40 US cents" is 0.40
+        try:
+            found.add((Decimal(raw.replace(",", ".")) / 100).normalize())
+        except InvalidOperation:
+            pass
     for raw in _NUM.findall(quote):
         raw = raw.replace(" ", "").replace("'", "")
         for cand in (raw.replace(",", ""), raw.replace(".", "").replace(",", ".")):
@@ -101,11 +157,12 @@ def amount_in_quote(amount: float | Decimal | None, quote: str) -> bool:
         return False
     if target == 0:
         nq = normalise(quote)
-        return bool(re.search(r"\bfree\b|\b0([.,]0+)?\b|\$0|€0|£0", nq))
+        return bool(re.search(r"\bfree\b|\bno (?:cost|charge)\b|\bfree of charge\b|\bgratis\b|\b0([.,]0+)?\b|\$0|€0|£0", nq))
     return target in _decimal_candidates(quote)
 
 
-_PCT = re.compile(r"(\d+(?:[.,]\d+)?)\s*%")
+_PCT = re.compile(r"(\d+(?:[.,]\d+)?)\s*(?:%|percent\b|per cent\b)")
+_CENTS = re.compile(r"(\d+(?:[.,]\d+)?)\s*(?:(?:us|eur|euro)\s*)?(?:cents?|¢|c\b)")
 
 
 def percent_in_quote(percent: float, quote: str) -> bool:

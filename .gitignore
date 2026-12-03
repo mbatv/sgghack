@@ -11,3 +11,6 @@ __pycache__/
 .hypothesis/
 .pytest_cache/
 apps/watch/data/
+apps/watch/eval/hillclimb/**/traces/
+apps/watch/eval/hillclimb/**/report.html
+apps/watch/eval/hillclimb/**/trajectory/

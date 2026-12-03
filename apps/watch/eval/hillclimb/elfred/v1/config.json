@@ -1,0 +1,14 @@
+{
+  "variant": "v1",
+  "model": "claude-opus-5-5",
+  "effort": "low",
+  "repair": false,
+  "prompt": "v1",
+  "reps": 2,
+  "concurrency": 6,
+  "timeout_s": 180,
+  "only": "",
+  "split": "train",
+  "check": false,
+  "summary": false
+}

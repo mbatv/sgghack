@@ -14,11 +14,12 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from .textmatch import amount_in_quote, name_key, normalise, percent_in_quote, quote_on_page, text_in_quote
+from .textmatch import (amount_in_quote, locate, name_key, name_near_quote, normalise, percent_in_quote, quote_on_page,
+                        text_in_quote)
 
 Kind = Literal["pricing", "homepage", "customers"]
 KINDS: tuple[str, ...] = ("pricing", "homepage", "customers")
-EXTRACTOR_VERSION = "elfred-2"
+EXTRACTOR_VERSION = "elfred-4"
 
 
 class Plan(BaseModel):
@@ -28,7 +29,7 @@ class Plan(BaseModel):
     period: Literal["month", "year", "one_time", "usage", "unknown"] = Field(description="Billing period of `amount`.")
     is_free: bool = Field(description="True only if the page presents this plan as free.")
     percent_fee: float | None = Field(default=None, description="For pay-per-transaction pricing, the percentage fee, e.g. 3.9 for '3.9% + $0.40'. The fixed part goes in amount with period 'usage'. Null if there is no percentage.")
-    quote: str = Field(description="Verbatim text copied from the page that shows this plan's name and price. Copy it exactly; do not paraphrase.")
+    quote: str = Field(description="Verbatim text copied from the page that contains this plan's price (and its name, if they are on the same line). Copy it exactly; do not paraphrase. The plan name must appear on the page close to this text.")
 
 
 class Headline(BaseModel):
@@ -78,8 +79,8 @@ def verify(kind: str, extraction: BaseModel, content: str) -> tuple[list[dict], 
                 drop(fact, "empty_name")
             elif not quote_on_page(p.quote, content):
                 drop(fact, "quote_not_on_page")
-            elif not text_in_quote(p.name, p.quote):
-                drop(fact, "name_not_in_quote")
+            elif not (text_in_quote(p.name, p.quote) or name_near_quote(p.name, p.quote, content)):
+                drop(fact, "name_not_near_quote")
             elif not amount_in_quote(p.amount, p.quote):
                 drop(fact, "amount_not_in_quote")
             elif p.percent_fee is not None and not percent_in_quote(p.percent_fee, p.quote):
@@ -103,12 +104,15 @@ def verify(kind: str, extraction: BaseModel, content: str) -> tuple[list[dict], 
             fact["key"] = "headline"
             if not normalise(h.text):
                 drop(fact, "empty_headline")
+            elif quote_on_page(h.quote, content) and text_in_quote(h.text, h.quote):
+                kept.append(fact)
+            elif (span := locate(h.text, content)) is not None:
+                # The headline wraps across lines or around an inline image: quote the page's own text for it.
+                kept.append({**fact, "quote": span})
             elif not quote_on_page(h.quote, content):
                 drop(fact, "quote_not_on_page")
-            elif not text_in_quote(h.text, h.quote):
-                drop(fact, "headline_not_in_quote")
             else:
-                kept.append(fact)
+                drop(fact, "headline_not_in_quote")
 
     elif kind == "customers":
         assert isinstance(extraction, CustomersExtraction)

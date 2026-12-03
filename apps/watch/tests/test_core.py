@@ -75,7 +75,7 @@ def test_verify_pricing_keeps_true_facts_and_drops_invented_ones():
     assert ("Pro", "duplicate") in reasons
     assert ("Ultra", "quote_not_on_page") in reasons
     assert ("Business", "amount_not_in_quote") in reasons
-    assert ("Team", "name_not_in_quote") in reasons
+    assert ("Team", "name_not_near_quote") in reasons
 
 
 def test_verify_customers_and_headline():
@@ -159,9 +159,9 @@ def test_sharp_unconfirmed_drop_is_one_neutral_event():
     base = [cust(n) for n in ("A1", "B2", "C3", "D4", "E5", "F6")]
     ev = events_for_series("customers", series(base, base, base[:2]))
     assert types(ev) == [("customer_list_shrank", "neutral")]
-    # confirmed by the next snapshot, it becomes individual naughty events
+    # even confirmed by the next snapshot, half the list at once stays one neutral event (redesign or partial read)
     ev = events_for_series("customers", series(base, base, base[:2], base[:2]))
-    assert [e.label for e in ev] == ["naughty"] * 4 and not any(e.provisional for e in ev)
+    assert types(ev) == [("customer_list_shrank", "neutral")] and not ev[0].provisional
 
 
 def test_headline_polish_vs_new_message_and_churn():
@@ -174,7 +174,7 @@ def test_headline_polish_vs_new_message_and_churn():
         h("Crypto payments for gamers"),  # another new message within 180 days -> churn
         h("Crypto payments for gamers"),
     ))
-    assert types(ev) == [("repositioned", "neutral"), ("positioning_churn", "naughty")]
+    assert types(ev) == [("repositioned", "neutral"), ("positioning_churn", "neutral")]
 
 
 def test_events_are_chronological_even_if_input_is_not():
@@ -236,7 +236,7 @@ def fee(pct, fixed=0.40, name="Partner"):
 def test_fee_rise_and_cut():
     ev = events_for_series("pricing", series([fee(3.9)], [fee(4.5)], [fee(4.5)], [fee(2.9)], [fee(2.9)]))
     assert types(ev) == [("price_increase", "naughty"), ("price_decrease", "nice")]
-    assert "3.9% + USD 0.4 per transaction" in ev[0].reason and "4.5%" in ev[0].reason
+    assert "3.9% + USD 0.4 usage-based" in ev[0].reason and "4.5%" in ev[0].reason
 
 
 def test_fee_parts_moving_opposite_ways_is_neutral():
@@ -269,3 +269,94 @@ def test_unread_snapshots_never_make_a_company_nice(tmp_path):
         store_snapshot(db, PageRead("https://x.test/pricing", "ok", f"2026-{m:02d}-01T00:00:00Z", "t", f"page {m}", False, None), "time_machine")
     v = company_view(db, "x", history_start="2026-01-01T00:00:00Z", now=NOW)
     assert v["verdict"]["status"] == "unknown" and v["pages"][0]["snapshots"] == 12 and v["pages"][0]["read"] == 0
+
+
+def test_plan_name_may_sit_in_another_cell_near_the_price():
+    page = "## Basic\n\nFor personal sites\n\n$10\n\n/month\n\n" + ("filler text. " * 30) + "\n\n## Pro\n\n$30 /month\n\n" + ("x " * 600) + "## Ghost"
+    plans = [Plan(name="Basic", amount=10, currency="USD", period="month", is_free=False, quote="$10"),
+             Plan(name="Pro", amount=30, currency="USD", period="month", is_free=False, quote="$30 /month"),
+             Plan(name="Ghost", amount=10, currency="USD", period="month", is_free=False, quote="$10")]
+    kept, dropped = verify("pricing", PricingExtraction(plans=plans), page)
+    assert sorted(k["name"] for k in kept) == ["Basic", "Pro"]
+    assert dropped[0]["name"] == "Ghost" and dropped[0]["drop_reason"] == "name_not_near_quote"  # 1,200+ chars away
+
+
+@pytest.mark.parametrize("amount,pct,quote", [(0.40, 3.9, "3.9 percent plus 40 US cents"), (0.25, 2.5, "2,5 per cent + 25 cents"),
+                                              (0.40, 3.9, "3.9% + $0.40")])
+def test_fees_written_in_words(amount, pct, quote):
+    assert amount_in_quote(amount, quote) and percent_in_quote(pct, quote)
+
+
+def test_locate_handles_wrapped_headlines_and_inline_images():
+    from naughty_or_nice.textmatch import locate
+
+    page = "# The #1 Web Search API\n\n   for AI Labs and Agents\n\nmore"
+    assert locate("The #1 Web Search API for AI Labs and Agents", page) == "The #1 Web Search API for AI Labs and Agents"
+    creem = "# Build with AISell with![](https://x.test/scribble.svg)Creem\n\nCreem is the money platform."
+    assert locate("Build with AI. Sell with Creem.", creem) == "Build with AISell withCreem"
+    assert locate("Build with AI. Sell with Stripe.", creem) is None  # letters must all be there, in order
+    assert locate("Creem", creem) is None  # too short to locate safely
+
+
+def test_wrapped_headline_is_kept_with_the_page_text_as_quote():
+    page = "# The full-stack AI\nCloud of tomorrow\n\nOne platform"
+    kept, dropped = verify("homepage", HomepageExtraction(headline=Headline(text="The full-stack AI Cloud of tomorrow",
+                                                                            quote="The full-stack AI")), page)
+    assert kept and kept[0]["quote"] == "The full-stack AI Cloud of tomorrow" and not dropped
+
+
+def test_name_nearness_tolerates_missing_spaces_but_not_other_names():
+    from naughty_or_nice.textmatch import name_near_quote
+
+    page = "Pricing One simpleprice Competitors charge up to 15%. 3.9 %  40 ¢ per successful transaction"
+    assert name_near_quote("One simple price", "3.9 %  40 ¢ per successful transaction", page)
+    assert not name_near_quote("Two simple prices", "3.9 %  40 ¢ per successful transaction", page)
+
+
+@pytest.mark.parametrize("quote,ok", [("Every organization gets 100K requests per month at no cost.", True),
+                                      ("Free of charge for students", True), ("No setup fees", False), ("Costs extra", False)])
+def test_free_wordings(quote, ok):
+    assert amount_in_quote(0, quote) is ok
+
+
+def test_all_prices_vanishing_is_one_neutral_event():
+    ev = events_for_series("pricing", series([plan("Pro", 25), plan("Business", 50)], [plan("Pro", 25), plan("Business", 50)],
+                                             [plan("Pro", None), plan("Business", None)]))
+    assert types(ev) == [("prices_not_shown", "neutral")]
+    # One plan hiding its price while others stay priced is still naughty.
+    ev = events_for_series("pricing", series([plan("Pro", 25), plan("Business", 50)], [plan("Pro", 25), plan("Business", None)],
+                                             [plan("Pro", 25), plan("Business", None)]))
+    assert types(ev) == [("price_hidden", "naughty")]
+
+
+
+def test_flaky_reads_within_a_day_and_name_variants():
+    full = [cust(n) for n in ("Acme", "Globex", "Initech", "Umbrella", "Hooli", "Stark")]
+    obs = [Obs(0, "2026-11-01T10:00:00Z", full), Obs(1, "2026-11-02T10:00:00Z", full[:1]), Obs(2, "2026-11-02T10:00:05Z", full),
+           Obs(3, "2026-11-03T10:00:00Z", full)]
+    assert events_for_series("customers", obs) == []  # the sparse render on Nov 2 is ignored: a fuller read exists that day
+    ev = events_for_series("pricing", series([plan("Free", 0, free=True)], [plan("Free tier", 0, free=True, period="year")],
+                                             [plan("Free plan", 0, free=True)]))
+    assert ev == []  # "Free", "Free tier", "Free plan" are one plan; a free plan's period is irrelevant
+
+
+def test_unpriced_plan_disappearing_is_neutral():
+    ev = events_for_series("pricing", series([plan("Basic", None), plan("Mini", None)], [plan("Basic", None)], [plan("Basic", None)]))
+    assert types(ev) == [("plan_no_longer_listed", "neutral")]
+
+
+
+def test_quantity_prefix_does_not_split_a_plan():
+    ev = events_for_series("pricing", series([plan("1x H100 SXM5 80GB", 3.25, period="usage")], [plan("H100 SXM5 80GB", 5.293, period="usage")],
+                                             [plan("1x H100 SXM5 80GB", 5.293, period="usage")]))
+    assert types(ev) == [("price_increase", "naughty")] and "63%" in ev[0].reason
+
+
+
+def test_unknown_period_does_not_hide_a_price_rise():
+    a = plan("1x H100 SXM5 80GB", 3.25, period="unknown"); b = plan("1x H100 SXM5 80GB", 4.253, period="usage")
+    c = plan("1x H100 SXM5 80GB", 5.293, period="unknown")
+    ev = events_for_series("pricing", series([a], [b], [c], [c]))
+    assert types(ev) == [("price_increase", "naughty"), ("price_increase", "naughty")]
+    ev = events_for_series("pricing", series([plan("Pro", 10, period="month")], [plan("Pro", 100, period="year")], [plan("Pro", 100, period="year")]))
+    assert types(ev) == [("billing_changed", "neutral")]  # two known, different periods: not comparable

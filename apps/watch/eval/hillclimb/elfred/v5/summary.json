@@ -1,0 +1,40 @@
+{
+  "variant": "v5",
+  "cases": 120,
+  "errors": 0,
+  "mean_case_f1": 1.0,
+  "ci95": 0.0,
+  "micro": {
+    "f1": 1.0,
+    "precision": 1.0,
+    "recall": 1.0
+  },
+  "by_kind": {
+    "pricing": 1.0,
+    "homepage": 1.0,
+    "customers": 1.0
+  },
+  "cost_usd": 3.83,
+  "median_latency_s": 2.45,
+  "wall_s": 75.2,
+  "train": {
+    "cases": 80,
+    "mean_case_f1": 1.0,
+    "ci95": 0.0,
+    "micro": {
+      "f1": 1.0,
+      "precision": 1.0,
+      "recall": 1.0
+    }
+  },
+  "test": {
+    "cases": 40,
+    "mean_case_f1": 1.0,
+    "ci95": 0.0,
+    "micro": {
+      "f1": 1.0,
+      "precision": 1.0,
+      "recall": 1.0
+    }
+  }
+}
