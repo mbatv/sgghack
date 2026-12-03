@@ -1,16 +1,21 @@
-// Santa on his sleigh, pulled by one reindeer. Drawn facing right so it rides along the candy-cane progress bar.
+// Santa on his sleigh, pulled by a team of three reindeer (Rudolph in front). Drawn facing right so it rides along the candy-cane progress bar.
 export function SantaSleigh({ className }: { className?: string }) {
   return (
-    <svg className={className} viewBox="0 0 120 56" width="120" height="56" aria-hidden="true" focusable="false">
-      {/* reindeer */}
-      <g className="sleigh-deer">
-        <path d="M96 30c0-5 5-8 11-7l3-6 2 1-2 6c3 1 5 3 5 6 0 2-2 3-4 3h-3l-1 12h-3l-1-10h-4l-1 10h-3l-1-11c-1 0-2-1-2-2" fill="#8a5a33" />
-        <path d="M108 17l-3-7m3 7 3-6m-6-1-3-2m9 2 3-3" stroke="#6b4426" strokeWidth="1.8" strokeLinecap="round" fill="none" />
-        <circle cx="117" cy="29" r="2.4" fill="#e3263a" />
-        <circle cx="110" cy="24" r="1" fill="#1b1b1b" />
-      </g>
+    <svg className={className} viewBox="0 0 210 56" width="210" height="56" aria-hidden="true" focusable="false">
+      {/* a team of reindeer, Rudolph leading with his red nose */}
+      {[96, 140, 184].map((x, i) => (
+        <g key={x} className="sleigh-deer" transform={`translate(${x - 96} ${i % 2 ? -2 : 0})`}
+          style={{ animationDelay: `${i * 0.18}s` }}>
+          <path d="M96 30c0-5 5-8 11-7l3-6 2 1-2 6c3 1 5 3 5 6 0 2-2 3-4 3h-3l-1 12h-3l-1-10h-4l-1 10h-3l-1-11c-1 0-2-1-2-2" fill="#8a5a33" />
+          <path d="M108 17l-3-7m3 7 3-6m-6-1-3-2m9 2 3-3" stroke="#6b4426" strokeWidth="1.8" strokeLinecap="round" fill="none" />
+          <circle cx="117" cy="29" r={i === 2 ? 2.6 : 1.6} fill={i === 2 ? '#e3263a' : '#3b2414'} />
+          <circle cx="110" cy="24" r="1" fill="#1b1b1b" />
+          <path d="M98 31h16" stroke="#e3263a" strokeWidth="2" />
+          <circle cx="106" cy="32.5" r="1.3" fill="#f5c451" />
+        </g>
+      ))}
       {/* reins */}
-      <path d="M58 26C72 22 86 26 98 30" stroke="#f5c451" strokeWidth="1.4" fill="none" />
+      <path d="M58 26C72 22 86 27 98 31C118 33 130 31 142 31C162 33 174 31 186 31" stroke="#f5c451" strokeWidth="1.4" fill="none" />
       {/* santa */}
       <g>
         <path d="M37 13c2-7 12-9 17-3l4 9H38z" fill="#e3263a" />

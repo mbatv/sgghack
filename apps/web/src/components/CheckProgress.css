@@ -83,7 +83,7 @@
 .sleigh-track {
   --stripes: var(--candy, repeating-linear-gradient(-45deg, var(--accent) 0 9px, var(--surface-2) 9px 18px));
   position: relative;
-  margin: 2.6rem 2.2rem .4rem 0;
+  margin: 2.8rem 2.2rem .4rem 0;
   height: 18px;
 }
 
@@ -116,8 +116,8 @@
 .sleigh-svg {
   position: absolute;
   bottom: 0;
-  left: -92px;
-  width: 104px;
+  left: -88px;
+  width: 182px;
   height: auto;
   filter: drop-shadow(0 3px 2px rgb(0 0 0 / .35));
   animation: sleigh-bob 1.4s ease-in-out infinite;
@@ -126,7 +126,7 @@
 .sleigh-sparkles {
   position: absolute;
   bottom: 4px;
-  right: 88px;
+  right: 84px;
   width: 46px;
   height: 14px;
   background:
@@ -145,6 +145,16 @@
   color: var(--gold, var(--check));
 }
 
+.sleigh-deer {
+  animation: deer-gallop .45s ease-in-out infinite alternate;
+  transform-box: fill-box;
+}
+
+@keyframes deer-gallop {
+  from { translate: 0 0; }
+  to { translate: 0 -2.5px; }
+}
+
 @keyframes candy-roll {
   to { background-position: 25.5px 0; }
 }
@@ -159,6 +169,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sleigh-fill, .sleigh-svg, .sleigh-sparkles { animation: none; }
+  .sleigh-fill, .sleigh-svg, .sleigh-sparkles, .sleigh-deer { animation: none; }
   .sleigh-fill, .sleigh-rider { transition: none; }
 }
