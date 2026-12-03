@@ -28,9 +28,7 @@ folder must live on a persistent disk and be backed up.
 8. On Vercel: set `VITE_WATCH_API=https://<engine-host>`, remove `VITE_MOCK` (ignored once the engine is set), and
    redeploy (Vite reads these at build time).
 9. Test on the live site with card `4111 1111 1111 1111`: a single report, a receipt pack, the watchlist, and a
-   website-only check. A paid website check is refunded and its subscription cancelled only when the search finds
-   no website at all for the name. Real search almost always finds some candidate, so don't expect a refund for a
-   made-up name; outages and timeouts are never refunded (the buyer keeps the watchlist and is told to retry).
+   website-only check (it uses one report credit; a failed check gives the credit back).
 
 ## Engine environment (`apps/watch/.env`)
 

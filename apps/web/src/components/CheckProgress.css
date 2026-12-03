@@ -1,0 +1,90 @@
+.check-progress {
+  margin: 0 0 1.5rem;
+  padding: clamp(1rem, 3vw, 1.65rem);
+  background: var(--surface);
+  border: 1px solid var(--surface-2);
+  border-radius: 16px;
+}
+
+.check-progress-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .65rem 1.25rem;
+}
+
+.check-progress-status {
+  display: flex;
+  align-items: flex-start;
+  gap: .75rem;
+}
+
+.check-progress-status h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.check-progress-status p {
+  margin: .25rem 0 0;
+  font-size: .9rem;
+}
+
+.check-progress-spinner {
+  flex: none;
+  margin-top: .15rem;
+  color: var(--accent);
+  animation: check-progress-spin 1.3s linear infinite;
+}
+
+.check-progress-time {
+  font-size: .8rem;
+  white-space: nowrap;
+}
+
+.check-progress-steps {
+  display: grid;
+  gap: .6rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: .87rem;
+}
+
+.check-progress-steps li {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+}
+
+.check-progress-steps li[aria-current] {
+  font-weight: 650;
+}
+
+.check-progress-dot {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+}
+
+.check-progress-dot::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.check-progress-steps li[aria-current] .check-progress-dot,
+.check-progress-steps svg {
+  color: var(--accent);
+}
+
+@keyframes check-progress-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .check-progress-spinner { animation: none; }
+}

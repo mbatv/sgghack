@@ -90,8 +90,7 @@ def _start_poller() -> None:
                 recover_stale_scans()
             except Exception:
                 logger.exception("could not recover stale scans")
-            jobs = [poll_monitors(), _drain_creem_cli(), r.billing.retry_failed_reversals(), r.billing.recover_stale_charges(),
-                    r.billing.resume_pending_adds()]
+            jobs = [poll_monitors(), _drain_creem_cli(), r.billing.retry_failed_reversals(), r.billing.recover_stale_charges()]
             if int(time.time()) % 86400 < 60:  # once a day: recheck company commitments and disclosures
                 from .companies import refresh_promises
 

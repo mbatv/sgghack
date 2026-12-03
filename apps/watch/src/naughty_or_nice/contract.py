@@ -167,8 +167,10 @@ def to_company(view: dict) -> dict:
     page_url = {p["id"]: p["url"] for p in pages}
     events = [to_event(e, c, page_url.get(e["page_id"], "")) for e in view["events"]]
     pending = [p for p in pages if not p["backfilled_at"]]
-    if pending and pages:
-        status = {"kind": "backfilling", "progress": round(1 - len(pending) / len(pages), 2)}
+    stage = rt().onboarding_stage.get(c["id"])
+    if stage:
+        progress = round(1 - len(pending) / len(pages), 2) if pages else 0
+        status = {"kind": "backfilling", "progress": progress, "stage": stage}
     elif v["status"] == "naughty":
         last = next((ev for e, ev in zip(view["events"], events, strict=True)
                      if ev["major"] and not ev["provisional"] and e["occurred_at"] == v["last_naughty_at"]), None)
@@ -345,12 +347,8 @@ def changes_stream():
 def me():
     u = uid()
     row = rt().db.one("SELECT credits, report_credits, live_credits FROM web_users WHERE uid = ?", (u,))
-    add = rt().db.one("SELECT order_id, query, status, company_id, message FROM pending_adds WHERE uid = ? "
-                      "ORDER BY created_at DESC, rowid DESC LIMIT 1", (u,))
     return jsonify({"credits": row["report_credits"], "receiptCredits": row["credits"], "watchlist": has_plan(u),
-                    "liveCredits": row["live_credits"],
-                    "pendingAdd": {"orderId": add["order_id"], "query": add["query"], "status": add["status"], "companyId": add["company_id"],
-                                   "message": add["message"]} if add else None})
+                    "liveCredits": row["live_credits"]})
 
 
 @contract_bp.post("/api/receipts")
@@ -443,32 +441,15 @@ def track_company(user: str, company_id: str, settings=None):
 @contract_bp.post("/api/checkout")
 def checkout():
     u = uid()
-    body = request.get_json(silent=True) or {}
-    product = body.get("product")
+    product = (request.get_json(silent=True) or {}).get("product")
     if not isinstance(product, str) or product not in ("receipts", "watchlist", *WEB_PRODUCTS):
         return jsonify({"error": "bad_request"}), 400
-    metadata = {"uid": u}
-    pending = body.get("pendingAdd")
-    if pending is not None:  # a website check that needs the plan: the engine adds it after payment
-        from .companies import company_input
-
-        if product != "watchlist" or not isinstance(pending, str):
-            return jsonify({"error": "bad_request"}), 400
-        try:
-            company_input(pending)
-        except ValueError as e:
-            return jsonify({"error": "bad_request", "message": str(e)}), 400
-        if has_plan(u):
-            return jsonify({"error": "has_plan", "message": "Your watchlist is already active: add the company there."}), 409
-        metadata["pendingAdd"] = pending.strip()
     origin = request.headers.get("Origin", "")
     allowed = {o.strip() for o in rt().s.web_origins.split(",")}
     web_origin = origin if origin in allowed else rt().s.web_base_url
     success = f"{web_origin}/success?product={product}" if web_origin.startswith("https://") else None
-    if success and "pendingAdd" in metadata:
-        success += "&add=1"  # only this return page waits for the company to be added
     try:
-        url = rt().run(rt().billing.create_checkout(product, metadata=metadata, success_url=success), timeout=30)
+        url = rt().run(rt().billing.create_checkout(product, metadata={"uid": u}, success_url=success), timeout=30)
     except BillingError as e:
         return jsonify({"error": e.code, "message": e.message}), e.status
     return jsonify({"checkoutUrl": url})

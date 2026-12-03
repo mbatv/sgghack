@@ -32,6 +32,7 @@ from .contract import _full_reply, _view, contract_bp, has_plan, track_company, 
 from .db import now_iso
 from .runtime import rt
 from .textmatch import quote_on_page
+from .website_scan import check_website
 
 MAX_PDF = 23 * 1024 * 1024
 VERIFY_CONCURRENCY = 4
@@ -239,10 +240,13 @@ class NotEnoughData(Exception):
 async def run_scan(scan_id: str, pdf: bytes, raw: str) -> None:
     from .companies import CompanyNotFound, DailyLimit
 
+    started = time.monotonic()
     try:
+        emit(scan_id, {"type": "start", "startedAt": now_iso()})
         async with asyncio.timeout(SCAN_TIMEOUT):
             result = await check_deck(scan_id, pdf, raw)
         finish_scan(scan_id, {"type": "verdict", "verdict": result})
+        logger.info("Deck check finished: scan_id={} duration_seconds={:.3f}", scan_id, time.monotonic() - started)
     except (NotEnoughData, DailyLimit, CompanyNotFound) as exc:
         finish_scan(scan_id, {}, error=f"{exc} Your credit was refunded.")
     except Exception:
@@ -268,6 +272,7 @@ async def check_deck(scan_id: str, pdf: bytes, raw: str) -> dict:
     if resp.stop_reason in ("refusal", "max_tokens") or resp.parsed_output is None:
         raise RuntimeError("could not read the deck")
     deck = resp.parsed_output
+    emit(scan_id, {"type": "stage", "stage": "discover"})
     company_id = await asyncio.to_thread(ensure_company, raw, deck.company)
     view = _view(company_id)
     company = view["company"]["name"]
@@ -282,9 +287,13 @@ async def check_deck(scan_id: str, pdf: bytes, raw: str) -> dict:
     for c in claims:
         emit(scan_id, {"type": "claim", "claim": {k: v for k, v in c.items() if k != "query"}})
 
-    emit(scan_id, {"type": "stage", "stage": "verify"})
+    emit(scan_id, {"type": "stage", "stage": "archive"})
     await wait_for_onboarding(company_id)
     sources = site_sources(company_id)
+    diffs, flags = history_diffs(company_id)
+    for d in diffs:
+        emit(scan_id, {"type": "history", "diff": d})
+    emit(scan_id, {"type": "stage", "stage": "verify"})
     sem = asyncio.Semaphore(VERIFY_CONCURRENCY)
 
     async def one(c):
@@ -297,31 +306,39 @@ async def check_deck(scan_id: str, pdf: bytes, raw: str) -> dict:
         tasks = [group.create_task(one(c)) for c in claims]
     checked = [task.result() for task in tasks]
 
-    emit(scan_id, {"type": "stage", "stage": "history"})
-    diffs, flags = history_diffs(company_id)
     if not diffs and not any(c.get("sources") for c in checked):
         raise NotEnoughData(f"Elfred found no public source for any claim and no website history for {company}.")
-    for d in diffs:
-        emit(scan_id, {"type": "history", "diff": d})
     emit(scan_id, {"type": "stage", "stage": "verdict"})
     return verdict(checked, flags)
 
 
 # ---- endpoints ------------------------------------------------------------------------------------------
 
+async def run_website_scan(scan_id: str, raw: str, host: str | None) -> None:
+    started = time.monotonic()
+    try:
+        async with asyncio.timeout(SCAN_TIMEOUT):
+            await check_website(raw, host, lambda event: emit(scan_id, event))
+        finish_scan(scan_id, {"type": "website_complete"})
+        logger.info("Website check finished: scan_id={} duration_seconds={:.3f}", scan_id, time.monotonic() - started)
+    except Exception:
+        logger.exception(f"website scan {scan_id} failed")
+        finish_scan(scan_id, {}, error="The website check could not be completed. Try again in a moment.")
+
+
 @contract_bp.post("/api/scans")
 def start_scan():
     request.max_content_length = MAX_PDF + 128 * 1024
     deck = request.files.get("deck")
     url = (request.form.get("url") or "").strip()
-    if deck is None or not url:
-        return jsonify({"error": "bad_request", "message": "send a PDF as 'deck' and the company URL as 'url'"}), 400
+    if not url:
+        return jsonify({"error": "bad_request", "message": "Give a company name or website."}), 400
     try:
-        company_input(url)
+        url, host = company_input(url)
     except ValueError as exc:
         return jsonify({"error": "bad_request", "message": str(exc)}), 400
-    pdf = deck.read(MAX_PDF + 1)
-    if len(pdf) > MAX_PDF or not pdf.startswith(b"%PDF-"):
+    pdf = deck.read(MAX_PDF + 1) if deck is not None else None
+    if pdf is not None and (len(pdf) > MAX_PDF or not pdf.startswith(b"%PDF-")):
         return jsonify({"error": "bad_request", "message": "the deck must be a PDF up to 23 MB"}), 400
     u = uid()
     with rt().db.tx() as conn:
@@ -329,10 +346,10 @@ def start_scan():
             return jsonify({"error": "busy", "message": "All scan slots are busy. Try again shortly."}), 429
         if conn.execute("UPDATE web_users SET report_credits = report_credits - 1 WHERE uid = ? AND report_credits > 0", (u,)).rowcount == 0:
             return jsonify({"error": "no_credits"}), 402
-        scan_id = "s_" + secrets.token_hex(16)
+        scan_id = ("s_" if pdf is not None else "w_") + secrets.token_hex(16)
         conn.execute("INSERT INTO scans (id, uid, url, created_at) VALUES (?, ?, ?, ?)", (scan_id, u, url, now_iso()))
     try:
-        rt().submit(run_scan(scan_id, pdf, url))
+        rt().submit(run_scan(scan_id, pdf, url) if pdf is not None else run_website_scan(scan_id, url, host))
     except Exception:
         finish_scan(scan_id, {}, error="The check could not be started.")
         return jsonify({"error": "unavailable", "message": "The check could not be started. Your credit was refunded."}), 503
@@ -374,12 +391,22 @@ def get_scan(scan_id):
     row = rt().db.one("SELECT * FROM scans WHERE id = ?", (scan_id,))
     if row is None:
         return jsonify({"error": "not_found"}), 404
-    scan = {"id": scan_id, "company": "", "url": row["url"], "status": "running", "claims": [], "history": []}
+    scan = {"id": scan_id, "company": "", "url": row["url"], "startedAt": row["created_at"], "status": "running", "claims": [], "history": []}
+    if scan_id.startswith("w_"):
+        scan["website"] = {"stage": "live", "live": [], "history": []}
     claims: dict[str, dict] = {}
     for e in json.loads(row["events"]):
         t = e["type"]
         if t == "meta":
             scan["company"], scan["url"] = e["company"], e["url"]
+        elif t == "website_meta":
+            scan["url"] = e["url"]
+        elif t == "website_stage":
+            scan["website"]["stage"] = e["stage"]
+        elif t == "website_live":
+            scan["website"]["live"].append(e)
+        elif t == "website_history":
+            scan["website"]["history"].append(e)
         elif t == "claim":
             claims[e["claim"]["id"]] = e["claim"]
         elif t == "history":

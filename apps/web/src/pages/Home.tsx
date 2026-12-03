@@ -2,8 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
 import { motion } from 'motion/react'
-import { api } from '../api/client'
-import { watchApi, watchIsLive } from '../watch/api'
+import { api, engineBase, isMock } from '../api/client'
 import { useCredits } from '../credits'
 import { WATCH_PRODUCTS } from '@sgg/shared'
 import { useCopy } from '../copy'
@@ -12,6 +11,8 @@ import { FooterForest } from '../theme/ChristmasDecor'
 import { Dropzone } from '../components/Dropzone'
 import { HistoryScrub } from '../components/HistoryScrub'
 import { AgentConsole } from '../components/AgentConsole'
+import { CheckProgress } from '../components/CheckProgress'
+import { scanSteps, WEBSITE_REPORT_STEPS } from '../api/checkSteps'
 import { PlanTiles } from '../components/PlanTiles'
 import './Home.css'
 
@@ -53,48 +54,34 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
   const { refresh } = useCredits()
   const [file, setFile] = useState<File | null>(null)
   const [url, setUrl] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [pending, setPending] = useState<{ website: boolean; startedAt: number } | null>(null)
+  const busy = pending !== null
   const [error, setError] = useState<string | null>(null)
 
-  const site = watchIsLive ? url.trim() : normaliseUrl(url)
+  const live = !!engineBase && !isMock
+  const site = live ? url.trim() : normaliseUrl(url)
   // The website is enough: without a deck Elfred checks the site's own claims and history.
   const ready = !!site && !busy
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (!site) return
-    setBusy(true)
+    if (!site || busy) return
+    const startedAt = Date.now()
+    const website = !file && live
+    setPending({ website, startedAt })
     setError(null)
     try {
-      // Website only, with the real engine connected: hand the site to the engine. It finds the site and LinkedIn,
-      // reads the Time Machine history, extracts pricing, customers, team and promises and judges them.
-      if (!file && watchIsLive) {
-        const added = await watchApi.addCompany(site)
-        if ('error' in added) {
-          try {
-            sessionStorage.setItem('nn.pendingAdd', site)
-          } catch {
-            // ignore
-          }
-          // the engine adds the site after payment, and refunds if no website can be found for it
-          const { checkoutUrl } = await watchApi.checkout('watchlist', site)
-          location.assign(checkoutUrl)
-          return
-        }
-        navigate(`/watch/${added.company.id}`)
-        return
-      }
       const res = await api.startScan(file, site)
       if ('error' in res) {
         onNeedCredits()
         return
       }
       refresh()
-      navigate(`/scan/${res.scanId}`)
+      navigate(`/${res.scanId.startsWith('w_') ? 'website-check' : 'scan'}/${res.scanId}`, { state: { startedAt } })
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Couldn’t start the check. Try again in a moment.')
     } finally {
-      setBusy(false)
+      setPending(null)
     }
   }
 
@@ -125,13 +112,13 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
                   id="company-url"
                   type="text"
                   autoComplete="off"
-                  placeholder={watchIsLive ? "Company name or website" : "company.com"}
+                  placeholder={live ? "Company name or website" : "company.com"}
                   value={url}
                   onChange={(e) => setUrl(e.target.value)}
                   aria-describedby="url-hint"
                 />
                 <p id="url-hint" className={`field-hint${url && !site ? ' is-error' : ''}`}>
-                  {url && !site ? 'Enter a company website.' : watchIsLive ? 'Attach a PDF to check the deck.' : 'Their website, for the history check'}
+                  {url && !site ? 'Enter a company website.' : live ? 'Add a PDF to check its claims too.' : 'Their website, for the history check'}
                 </p>
               </div>
               <div className="submit-col">
@@ -142,17 +129,20 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
                   {error ??
                     (!site
                       ? 'Add the company’s website to start'
-                      : file
-                        ? 'Uses 1 report credit'
-                        : watchIsLive
-                          ? 'Live check of the site, its history and promises'
-                          : 'Website-only check · uses 1 report credit')}
+                      : file ? 'Uses 1 report credit' : 'Website-only check · uses 1 report credit')}
                 </p>
               </div>
             </motion.form>
           </div>
           <motion.div className="hero-right" variants={rise} initial="hidden" animate="show" custom={2}>
-            <AgentConsole />
+            {pending ? (
+              <CheckProgress
+                steps={pending.website ? WEBSITE_REPORT_STEPS : scanSteps}
+                active=""
+                startedAt={pending.startedAt}
+                detail={pending.website ? undefined : file ? 'Uploading the PDF' : undefined}
+              />
+            ) : <AgentConsole />}
           </motion.div>
         </div>
         <motion.dl className="hero-sources" variants={rise} initial="hidden" animate="show" custom={3}>

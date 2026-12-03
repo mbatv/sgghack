@@ -4,7 +4,9 @@ import { motion } from 'motion/react'
 import { ArrowRight, ChevronDown, Plus, SlidersHorizontal } from 'lucide-react'
 import type { Company, WatchSettings } from '@sgg/shared'
 import { CATEGORY_LABEL, DEFAULT_SETTINGS, FREQUENCY_OPTIONS, GRANULARITY_OPTIONS, WATCH_PRODUCTS } from '@sgg/shared'
-import { watchApi } from '../api'
+import { watchApi, watchIsLive } from '../api'
+import { CheckProgress } from '../../components/CheckProgress'
+import { WEBSITE_STEPS } from '../../api/checkSteps'
 import { useWatchMe } from '../useWatchMe'
 import { CompanyStamp } from '../components/CompanyStamp'
 import { CoverageMeter } from '../components/CoverageMeter'
@@ -36,7 +38,10 @@ function tone(c: Company) {
 }
 
 function headline(c: Company): string {
-  if (c.status.kind === 'backfilling') return 'Collecting snapshots…'
+  if (c.status.kind === 'backfilling') {
+    const stage = c.status.stage ?? 'archive'
+    return WEBSITE_STEPS.find((step) => step.id === stage)?.label ?? 'Checking company…'
+  }
   if (c.status.kind === 'naughty' && c.verdict) return c.verdict.reason
   if (c.status.kind === 'nice') return `No verified Naughty findings for ${daysSince(c.status.since)} days`
   if (!c.latest) return 'Changed'
@@ -53,6 +58,7 @@ export function WatchPage() {
   const [settings, setSettings] = useState<WatchSettings>(DEFAULT_SETTINGS)
   const [showSettings, setShowSettings] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [recentAdd, setRecentAdd] = useState<{ id?: string; startedAt: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const [loadError, setLoadError] = useState(false)
@@ -85,10 +91,35 @@ export function WatchPage() {
     })
   }, [loaded])
 
+  const checkingId = recentAdd?.id
+  useEffect(() => {
+    if (!checkingId || !watchIsLive) return
+    let active = true
+    let timer: number | undefined
+    const poll = async () => {
+      try {
+        const { company } = await watchApi.company(checkingId)
+        if (!active) return
+        setCompanies((list) => list?.map((item) => item.id === checkingId ? company : item) ?? list)
+        if (company.status.kind !== 'backfilling') return
+      } catch {
+        // The shared stream can still report progress while a refresh is retried.
+      }
+      if (active) timer = window.setTimeout(() => void poll(), 3000)
+    }
+    timer = window.setTimeout(() => void poll(), 3000)
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+    }
+  }, [checkingId])
+
   const add = async (ev: FormEvent) => {
     ev.preventDefault()
-    if (!url.trim()) return
+    if (!url.trim() || busy) return
+    const startedAt = Date.now()
     setBusy(true)
+    setRecentAdd({ startedAt })
     setError(null)
     try {
       const r = await watchApi.addCompany(url, settings)
@@ -98,9 +129,11 @@ export function WatchPage() {
         return
       }
       setCompanies((list) => [...(list ?? []).filter((c) => c.id !== r.company.id), r.company])
+      setRecentAdd({ id: r.company.id, startedAt })
       setUrl('')
       refresh()
     } catch (e) {
+      setRecentAdd(null)
       // the engine explains a full watchlist, today's limit or a company it can't find
       setError(e instanceof Error && e.constructor === Error ? e.message : 'Couldn’t add that company. Check the address and try again.')
     } finally {
@@ -108,6 +141,7 @@ export function WatchPage() {
     }
   }
 
+  const addedStatus = companies?.find((c) => c.id === recentAdd?.id)?.status
   const sorted = companies ? [...companies].sort((a, b) => {
     const [ra, sa] = rank(a)
     const [rb, sb] = rank(b)
@@ -162,6 +196,13 @@ export function WatchPage() {
           </div>
         )}
       </div>
+      {watchIsLive && recentAdd && (busy || addedStatus?.kind === 'backfilling') && (
+        <CheckProgress
+          steps={WEBSITE_STEPS}
+          active={addedStatus?.kind === 'backfilling' ? addedStatus.stage ?? 'archive' : 'discover'}
+          startedAt={recentAdd.startedAt}
+        />
+      )}
       {error && <p className="field-hint is-error">{error}</p>}
 
       {loadError ? (

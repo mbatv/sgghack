@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ArrowUpRight, FileSearch } from 'lucide-react'
 import type { ChangeEvent, Company, WatchSettings } from '@sgg/shared'
 import { DEFAULT_SETTINGS, SIGNALS } from '@sgg/shared'
-import { watchApi } from '../api'
+import { watchApi, watchIsLive } from '../api'
+import { CheckProgress } from '../../components/CheckProgress'
+import { WEBSITE_STEPS } from '../../api/checkSteps'
 import { useReceiptFlow } from '../useReceiptFlow'
 import { ChangeRow } from '../components/ChangeRow'
 import { CompanyStamp } from '../components/CompanyStamp'
@@ -26,7 +28,12 @@ function nextSnapshot(f: WatchSettings['frequency']): string {
 
 export function WatchCompany() {
   const { id = '' } = useParams()
+  return <WatchCompanyDetail key={id} id={id} />
+}
+
+function WatchCompanyDetail({ id }: { id: string }) {
   const [params] = useSearchParams()
+  const location = useLocation()
   const [company, setCompany] = useState<Company | null>(null)
   const [events, setEvents] = useState<ChangeEvent[]>([])
   const [missing, setMissing] = useState(false)
@@ -37,22 +44,41 @@ export function WatchCompany() {
   const { getReceipt, busyId, noteFor } = useReceiptFlow()
 
   useEffect(() => {
-    watchApi
-      .company(id)
-      .then((r) => {
+    let active = true
+    let timer: number | undefined
+    const load = async (initial: boolean) => {
+      try {
+        const r = await watchApi.company(id)
+        if (!active) return
         setCompany(r.company)
         setEvents(r.events)
         setOpenId((o) => o ?? r.events[0]?.id ?? null)
-      })
-      .catch(() => setMissing(true))
-    return watchApi.subscribe((e) => {
-      if (e.type === 'company' && e.company.id === id) setCompany(e.company)
+        // Refresh findings along with the stages, including the final promise checks.
+        if (watchIsLive && r.company.status.kind === 'backfilling') {
+          timer = window.setTimeout(() => void load(false), 2000)
+        }
+      } catch {
+        if (!active) return
+        if (initial) setMissing(true)
+        else timer = window.setTimeout(() => void load(false), 4000)
+      }
+    }
+    void load(true)
+    const unsubscribe = watchApi.subscribe((e) => {
+      if (e.type === 'company' && e.company.id === id) {
+        setCompany((current) => current?.status.kind === 'backfilling' && watchIsLive ? current : e.company)
+      }
       if (e.type === 'event' && e.event.companyId === id) {
         setEvents((list) => [e.event, ...list.filter((x) => x.id !== e.event.id)])
         setFreshId(e.event.id)
         setOpenId(e.event.id)
       }
     })
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+      unsubscribe()
+    }
   }, [id])
 
   if (missing) {
@@ -105,7 +131,7 @@ export function WatchCompany() {
     s.kind === 'nice'
       ? `No verified Naughty findings for ${daysSince(s.since)} days`
       : s.kind === 'backfilling'
-        ? 'Collecting snapshots from the Time Machine'
+        ? 'Company check in progress'
         : `Last change ${shortDate(s.on)}`
 
   return (
@@ -132,6 +158,17 @@ export function WatchCompany() {
           )}
         </div>
       </header>
+
+      {s.kind === 'backfilling' && (
+        <CheckProgress
+          steps={WEBSITE_STEPS}
+          active={s.stage ?? 'archive'}
+          startedAt={location.state?.startedAt}
+          detail={s.stage === 'archive' && company.tracked.length
+            ? `${Math.round(s.progress * 100)}% of tracked pages processed`
+            : undefined}
+        />
+      )}
 
       <div className="scan-grid">
         <section className="claims" aria-labelledby="changes-title">

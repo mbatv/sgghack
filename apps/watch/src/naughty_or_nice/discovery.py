@@ -163,6 +163,23 @@ class Discoverer:
             pages["customers"] = pages["homepage"]  # logo walls usually live on the homepage
         return base, pages
 
+    async def find_related_pages(self, host: str) -> dict[str, str]:
+        """Find live candidates on the submitted host without consulting the archive."""
+        async def one(kind, query):
+            async with asyncio.timeout(35):
+                hits = await self._search(query, site=host, max_results=8)
+            for url, _ in hits:
+                parsed = urlparse(url)
+                if (parsed.scheme in ("http", "https") and not parsed.username and not parsed.password
+                        and (parsed.hostname or "").removeprefix("www.") == host
+                        and re.search(SITE_PATTERNS[kind], parsed.path)):
+                    return kind, url
+            return kind, None
+
+        results = await asyncio.gather(*(one(kind, query) for kind, query in SITE_QUERIES.items()),
+                                       return_exceptions=True)
+        return {result[0]: result[1] for result in results if isinstance(result, tuple) and result[1]}
+
     async def find_linkedin(self, name: str, domain: str, notes: list[str]) -> tuple[str | None, str | None]:
         a, b = await asyncio.gather(self._search(name, site="linkedin.com", max_results=8),
                                     self._search(f"{name} {domain} LinkedIn company"))

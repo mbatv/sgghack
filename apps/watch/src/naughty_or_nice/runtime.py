@@ -22,6 +22,7 @@ class Runtime:
         self._lock = threading.Lock()
         self.datastore: Any = None  # changedetection.io's store, set when the plugin mounts
         self.onboarding: dict[str, Future] = {}
+        self.onboarding_stage: dict[str, str] = {}
         self.force_store: set[str] = set()  # watch uuids whose next live read must be stored ("Check now")
         self.status_cache: dict[str, str] = {}  # watch uuid -> short text for the watch list
         self._keenable_clients: dict[int, Any] = {}

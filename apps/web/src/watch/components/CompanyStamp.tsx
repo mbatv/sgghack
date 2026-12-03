@@ -38,8 +38,10 @@ export function CompanyStamp({ status, size = 'md' }: { status: CompanyStatus; s
     case 'backfilling':
       return (
         <span className={`cstamp cstamp-backfilling cstamp-${size}`}>
-          <b>Backfilling</b>
-          <span className="num">{Math.round(status.progress * 100)}%</span>
+          <b>{status.stage === 'analyse' || status.stage === 'promises' ? 'Analysing' : 'Backfilling'}</b>
+          {(!status.stage || status.stage === 'archive') && (
+            <span className="num">{Math.round(status.progress * 100)}%</span>
+          )}
         </span>
       )
   }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Check, Eye, Link2 } from 'lucide-react'
 import type { ClaimStatus } from '@sgg/shared'
 import { useScan } from '../api/useScan'
@@ -7,6 +7,8 @@ import { useCredits } from '../credits'
 import { refreshWatchMe } from '../watch/useWatchMe'
 import { useCopy } from '../copy'
 import { StageLine } from '../components/StageLine'
+import { scanSteps } from '../api/checkSteps'
+import { CheckProgress } from '../components/CheckProgress'
 import { ClaimRow } from '../components/ClaimRow'
 import { VerdictPanel } from '../components/VerdictPanel'
 import { HistoryPanel } from '../components/HistoryPanel'
@@ -20,6 +22,9 @@ type Filter = 'all' | Exclude<ClaimStatus, 'pending'>
 export function Scan() {
   const { id = '' } = useParams()
   const scan = useScan(id)
+  const route = useLocation()
+  const startedAt = route.state?.startedAt ?? (scan.startedAt ? Date.parse(scan.startedAt) : undefined)
+  const checked = scan.claims.filter((claim) => claim.status !== 'pending').length
   const copy = useCopy()
   const { refresh } = useCredits()
   const [watchError, setWatchError] = useState<string | null>(null)
@@ -102,7 +107,7 @@ export function Scan() {
     <main className="scan wrap">
       <header className="scan-head">
         <div className="scan-title">
-          <h1 className="display">{scan.company ?? 'Reading the deck'}</h1>
+          <h1 className="display">{scan.company ?? 'Deck diligence'}</h1>
           {scan.url && (
             <a className="scan-url" href={safeHref(scan.url)} target="_blank" rel="noreferrer">
               {scan.url.replace(/^https?:\/\//, '')}
@@ -110,7 +115,7 @@ export function Scan() {
           )}
         </div>
         <div className="scan-actions">
-          <StageLine stage={scan.stage} done={scan.status === 'done'} />
+          {scan.status === 'done' && <StageLine stage={scan.stage} done />}
           <button className="btn btn-small" onClick={watch} disabled={scan.status !== 'done' || watching}>
             <Eye size={16} aria-hidden="true" />
             {watching ? 'Adding…' : `Watch ${scan.company ?? 'company'}`}
@@ -122,6 +127,18 @@ export function Scan() {
         </div>
         {watchError && <p role="alert">{watchError}</p>}
       </header>
+
+      {scan.status === 'running' && (
+        <CheckProgress
+          key={id}
+          steps={scanSteps}
+          active={scan.stage ?? ''}
+          startedAt={startedAt}
+          detail={scan.stage === 'verify' && scan.claims.length
+            ? `${checked} of ${scan.claims.length} claims checked`
+            : undefined}
+        />
+      )}
 
       <div className="scan-grid">
         <section className="claims" aria-labelledby="claims-title">
@@ -159,7 +176,7 @@ export function Scan() {
 
         <aside className="side">
           <VerdictPanel claims={scan.claims} verdict={scan.verdict} />
-          <HistoryPanel history={scan.history} stage={scan.stage} />
+          <HistoryPanel history={scan.history} stage={scan.stage} done={scan.status === 'done'} />
         </aside>
       </div>
 

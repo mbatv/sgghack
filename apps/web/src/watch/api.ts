@@ -1,4 +1,4 @@
-import type { ChangeEvent, Company, PendingAdd, PricingPlan, Receipt, SignalId, WatchEvent, WatchList, WatchProduct, WatchSettings } from '@sgg/shared'
+import type { ChangeEvent, Company, PricingPlan, Receipt, SignalId, WatchEvent, WatchList, WatchProduct, WatchSettings } from '@sgg/shared'
 import { DEFAULT_SETTINGS } from '@sgg/shared'
 import { engineBase, isMock, userId } from '../api/client'
 import { COMPANIES, DEFAULT_WATCHED, EVENTS, LISTS } from './data'
@@ -15,8 +15,8 @@ export interface WatchApi {
   watchFromScan(scanId: string, settings?: WatchSettings): Promise<{ company: Company } | { error: 'no_plan' }>
   updateSettings(companyId: string, settings: WatchSettings): Promise<{ company: Company }>
   isWatched(companyId: string): Promise<boolean>
-  me(): Promise<{ credits: number; watchlist: boolean; pendingAdd?: PendingAdd | null }> // credits = receipt credits
-  checkout(product: WatchProduct, pendingAdd?: string): Promise<{ checkoutUrl: string }>
+  me(): Promise<{ credits: number; watchlist: boolean }> // credits = receipt credits
+  checkout(product: WatchProduct): Promise<{ checkoutUrl: string }>
   demoShop(): Promise<{ url: string; plans: PricingPlan[] }>
   setDemoPrice(plan: string, price: string): Promise<void>
   runDemoCheck(): Promise<void>
@@ -315,11 +315,11 @@ const realApi: WatchApi = {
   },
   async me() {
     // The engine's `credits` are deck checks; the watch pages count receipt credits.
-    const m = await get<{ receiptCredits: number; watchlist: boolean; pendingAdd: PendingAdd | null }>('/api/me')
-    return { credits: m.receiptCredits, watchlist: m.watchlist, pendingAdd: m.pendingAdd }
+    const m = await get<{ receiptCredits: number; watchlist: boolean }>('/api/me')
+    return { credits: m.receiptCredits, watchlist: m.watchlist }
   },
-  async checkout(product, pendingAdd) {
-    return (await post<{ checkoutUrl: string }>('/api/checkout', { product, pendingAdd })).data
+  async checkout(product) {
+    return (await post<{ checkoutUrl: string }>('/api/checkout', { product })).data
   },
   demoShop: () => get('/api/demo-shop'),
   async setDemoPrice(plan, price) {

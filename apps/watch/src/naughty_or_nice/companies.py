@@ -12,6 +12,7 @@ import asyncio
 import hashlib
 import json
 import threading
+import time
 import re
 from datetime import UTC, datetime
 from urllib.parse import urlsplit
@@ -92,6 +93,7 @@ def ensure_company(raw: str, name_hint: str | None = None) -> str:
     """Resolve the same company and start the same onboarding for watchlist and deck checks."""
     from .discovery import Discoverer, claude_chooser
 
+    started = time.monotonic()
     r = rt()
     raw, domain = company_input(raw)
     name = ((name_hint or "").strip()[:120] or domain.split(".")[0].replace("-", " ").title()) if domain else raw
@@ -121,7 +123,7 @@ def ensure_company(raw: str, name_hint: str | None = None) -> str:
         if r.db.one("SELECT id FROM companies WHERE id = ?", (cid,)):
             cid += "-" + hashlib.sha256(found.domain.encode()).hexdigest()[:12]
         return add_company(name, found.pages, domain=found.domain,
-                           discovery=json.dumps(found.as_dict()), company_id=cid)
+                           discovery=json.dumps(found.as_dict()), company_id=cid, started=started)
 
 
 async def wait_for_onboarding(company_id: str, timeout: float = 180) -> None:
@@ -150,7 +152,7 @@ def add_company_by_name(name: str) -> tuple[str, dict]:
 
 
 def add_company(name: str, urls: dict[str, str], *, is_test: bool = False, domain: str | None = None,
-                discovery: str | None = None, company_id: str | None = None) -> str:
+                discovery: str | None = None, company_id: str | None = None, started: float | None = None) -> str:
     """Creates the company and its watches (paused) and starts the backfill in the background."""
     r = rt()
     ds = r.datastore
@@ -174,13 +176,19 @@ def add_company(name: str, urls: dict[str, str], *, is_test: bool = False, domai
             "time_between_check_use_default": False,
         })
         r.db.run("INSERT INTO pages (company_id, kind, url, watch_uuid) VALUES (?, ?, ?, ?)", (company_id, kind, url, watch_uuid))
-    future = r.submit(onboard(company_id))
+    r.onboarding_stage[company_id] = "archive"
+    future = r.submit(onboard(company_id, started if started is not None else time.monotonic()))
     r.onboarding[company_id] = future
-    future.add_done_callback(lambda _: r.onboarding.pop(company_id, None))
+
+    def clear_progress(_):
+        r.onboarding_stage.pop(company_id, None)
+        r.onboarding.pop(company_id, None)
+
+    future.add_done_callback(clear_progress)
     return company_id
 
 
-async def onboard(company_id: str) -> None:
+async def onboard(company_id: str, started: float) -> None:
     r = rt()
     pages = r.db.all("SELECT * FROM pages WHERE company_id = ?", (company_id,))
 
@@ -198,9 +206,12 @@ async def onboard(company_id: str) -> None:
         await ensure_monitor(p["id"])
 
     await asyncio.gather(*(one(p) for p in pages))
+    r.onboarding_stage[company_id] = "analyse"
     await asyncio.gather(*(analyse_page(r.db, r.extractor, p["id"]) for p in pages), return_exceptions=True)
+    r.onboarding_stage[company_id] = "promises"
     await refresh_promises(company_id)
     refresh_status(company_id)
+    logger.info("Company check finished: company_id={} duration_seconds={:.3f}", company_id, time.monotonic() - started)
 
 
 async def refresh_promises(company_id: str, *, find_history: bool = True) -> None:

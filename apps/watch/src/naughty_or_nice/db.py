@@ -29,25 +29,6 @@ CREATE TABLE IF NOT EXISTS web_watch (
     own INTEGER NOT NULL DEFAULT 0,                 -- 1 = the user added it (counts toward the watchlist limit)
     PRIMARY KEY (uid, company_id)
 );
--- A website check bought together with the watchlist: the engine adds the company after payment.
-CREATE TABLE IF NOT EXISTS pending_adds (
-    order_id TEXT PRIMARY KEY,
-    uid TEXT NOT NULL,
-    query TEXT NOT NULL,
-    customer_id TEXT,
-    transaction_id TEXT,
-    subscription_id TEXT,
-    prev_watchlist INTEGER NOT NULL DEFAULT 0,      -- the browser's plan before this order, restored on refund
-    prev_plan_customer_id TEXT,
-    prev_until TEXT,                                -- the customer's entitlement before this order, restored on refund
-    prev_subscription_id TEXT,
-    status TEXT NOT NULL DEFAULT 'pending',
-    company_id TEXT,
-    message TEXT,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS pending_adds_uid ON pending_adds (uid, created_at);
 CREATE TABLE IF NOT EXISTS web_receipts (
     id TEXT PRIMARY KEY,
     uid TEXT NOT NULL,

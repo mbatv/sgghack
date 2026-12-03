@@ -3,6 +3,7 @@ import type { Claim, Comparable, HistoryDiff, ScanEvent, ScanStage, Verdict } fr
 import { api } from './client'
 
 export interface ScanState {
+  startedAt: string | null
   company: string | null
   url: string | null
   stage: ScanStage | null
@@ -15,6 +16,7 @@ export interface ScanState {
 }
 
 const initial: ScanState = {
+  startedAt: null,
   company: null,
   url: null,
   stage: null,
@@ -32,6 +34,8 @@ function reducer(s: ScanState, e: Action): ScanState {
   switch (e.type) {
     case 'reset':
       return initial
+    case 'start':
+      return { ...s, startedAt: e.startedAt }
     case 'meta':
       return { ...s, company: e.company, url: e.url }
     case 'stage':
