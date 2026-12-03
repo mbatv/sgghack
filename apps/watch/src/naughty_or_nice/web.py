@@ -75,7 +75,7 @@ def the_list():
     from .pipeline import the_list as build
 
     rows = build(rt().db, **_view_kwargs())
-    order = {"naughty": 0, "unknown": 2, "nice": 1}
+    order = {"naughty": 0, "check_twice": 2, "nice": 1}
     rows.sort(key=lambda v: (order[v["verdict"]["status"]], -v["verdict"]["nice_streak_months"], v["company"]["name"].lower()))
     return render_template("non/list.html", rows=rows)
 

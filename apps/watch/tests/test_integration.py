@@ -223,3 +223,30 @@ def test_webhooks_require_signatures(stack):
     assert c.post("/non/webhooks/keenable", data=raw, headers={**headers, "webhook-signature": "v1,AAAA"}).status_code == 401
     assert c.post("/non/webhooks/keenable", data=raw, headers=headers).status_code == 200
     assert c.post("/non/webhooks/keenable", data=raw, headers=headers).get_json()["duplicate"]
+
+
+def test_web_contract(stack):
+    """The React app's watch contract (packages/shared/src/watch.ts), served by the engine."""
+    c = stack.client
+    h = {"x-user-id": "browser-1", "Origin": "https://elfred.example"}
+    lists = c.get("/api/lists", headers=h)
+    assert lists.status_code == 200 and lists.headers["Access-Control-Allow-Origin"] == "https://elfred.example"
+    mine = c.get("/api/lists/mine", headers=h).get_json()
+    assert "acme" in mine["list"]["companyIds"]  # a new browser starts with the companies on the list
+    co = c.get("/api/companies/acme", headers=h).get_json()
+    assert co["company"]["status"]["kind"] in ("nice", "naughty", "unclear", "changed")
+    assert {t["signal"] for t in co["company"]["tracked"]} == {"pricing"}
+    ev = next(e for e in co["events"] if e["category"] == "price_up")
+    assert ev["beforeQuote"] and ev["afterQuote"] and ev["major"]
+    assert c.get("/api/me", headers=h).get_json() == {"credits": 3, "watchlist": False}
+    r1 = c.post("/api/receipts", json={"eventId": ev["id"]}, headers=h).get_json()
+    assert r1["category"] == "price_up" and r1["signature"] and r1["hashAfter"]
+    assert c.post("/api/receipts", json={"eventId": ev["id"]}, headers=h).get_json()["id"] == r1["id"]  # no second charge
+    assert c.get("/api/me", headers=h).get_json()["credits"] == 2
+    others = [e for e in co["events"] if e["id"] != ev["id"]]
+    for e in others[:2]:
+        c.post("/api/receipts", json={"eventId": e["id"]}, headers=h)
+    if len(others) >= 2:
+        assert c.post("/api/receipts", json={"eventId": "999999"}, headers=h).status_code == 404
+    assert c.post("/api/watchlist", json={"url": "https://example.org"}, headers=h).status_code == 402  # no plan
+    assert c.options("/api/receipts", headers={**h, "Access-Control-Request-Method": "POST"}).status_code == 204

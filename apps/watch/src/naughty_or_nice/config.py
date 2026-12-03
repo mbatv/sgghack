@@ -32,6 +32,8 @@ class Settings:
     signing_key_path: Path = field(
         default_factory=lambda: Path(_env("SIGNING_KEY_PATH", str(ROOT / "data" / "receipt_signing_key.pem")))
     )
+    # Origins allowed to call the watch contract (the web app on Vercel); "*" allows any.
+    web_origins: str = field(default_factory=lambda: _env("WEB_ORIGINS", "*"))
     public_base_url: str = field(default_factory=lambda: _env("PUBLIC_BASE_URL", "http://localhost:5055").rstrip("/"))
     backfill_from: str = field(default_factory=lambda: _env("BACKFILL_FROM", "2025-01-01T00:00:00Z"))
     receipts_per_pack: int = field(default_factory=lambda: int(_env("RECEIPTS_PER_PACK", "10")))

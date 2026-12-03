@@ -7,7 +7,7 @@
 {% for r in rows %}{% set v = r.verdict %}
 <tr>
 <td><a href="{{ url_for('naughty_or_nice.company', company_id=r.company.id) }}"><strong>{{ r.company.name }}</strong></a>{% if r.company.is_test %} <span class="small muted">(our test page)</span>{% endif %}</td>
-<td><span class="badge {{ v.status }}">{{ {'naughty':'Naughty','nice':'Nice','unknown':'Not enough history'}[v.status] }}</span></td>
+<td><span class="badge {{ v.status }}">{{ {'naughty':'Naughty','nice':'Nice','check_twice':'Check it Twice'}[v.status] }}</span></td>
 <td class="small">{{ v.reason }}</td>
 <td>{% if v.status == 'nice' %}{{ v.nice_streak_months }} mo{% else %}<span class="muted">-</span>{% endif %}</td>
 <td class="small"><span class="meter"><span style="width:{{ (v.coverage*100)|round|int }}%"></span></span>{{ (v.coverage*100)|round|int }}%</td>

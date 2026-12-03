@@ -1,13 +1,16 @@
 // The Naughty or Nice List: contract for the watch-list product (see naughty-or-nice-ux.md).
-// list > company > signal > event > receipt. Real companies get facts with source text, never a verdict:
-// the NAUGHTY stamp exists only for our own demo shop.
+// list > company > signal > event > receipt. Served for real by apps/watch (the engine); every change carries
+// quoted source text. Verdicts: Nice, Naughty (concrete moves: price up, plan/free tier/customer removed, headcount
+// down, promise missed or quietly dropped) and Check it Twice (not enough verified history, or an unclear change).
 
-export type SignalId = 'pricing' | 'positioning' | 'customers'
+export type SignalId = 'pricing' | 'positioning' | 'customers' | 'team' | 'promises'
 
 export const SIGNALS: Record<SignalId, { name: string; pages: string }> = {
   pricing: { name: 'Pricing', pages: 'Pricing page' },
   positioning: { name: 'Positioning', pages: 'Home page headline and tagline' },
   customers: { name: 'Customers and partners', pages: 'Customers, partners and logo pages' },
+  team: { name: 'Team', pages: 'LinkedIn company page (employee count)' },
+  promises: { name: 'Promises', pages: 'Announcements, blog, changelog and LinkedIn: dated promises vs what happened' },
 }
 
 export type EventCategory =
@@ -19,10 +22,17 @@ export type EventCategory =
   | 'customer_removed'
   | 'customer_added'
   | 'repositioned'
+  | 'headcount_down'
+  | 'headcount_up'
+  | 'promise_kept'
+  | 'promise_missed'
+  | 'promise_dropped'
+  | 'promise_overdue'
   | 'unclear'
 
 // A major change breaks a Nice streak. The rest are shown but don't break it.
-export const MAJOR_CATEGORIES: EventCategory[] = ['price_up', 'plan_removed', 'free_tier_removed', 'customer_removed']
+export const MAJOR_CATEGORIES: EventCategory[] = ['price_up', 'plan_removed', 'free_tier_removed', 'customer_removed',
+  'headcount_down', 'promise_missed', 'promise_dropped']
 
 export const CATEGORY_LABEL: Record<EventCategory, string> = {
   price_up: 'Price up',
@@ -33,14 +43,20 @@ export const CATEGORY_LABEL: Record<EventCategory, string> = {
   customer_removed: 'Customer removed',
   customer_added: 'New customer',
   repositioned: 'Repositioned',
-  unclear: 'Unclear',
+  headcount_down: 'Headcount down',
+  headcount_up: 'Headcount up',
+  promise_kept: 'Promise kept',
+  promise_missed: 'Promise missed',
+  promise_dropped: 'Promise dropped',
+  promise_overdue: 'Promise overdue',
+  unclear: 'Check it Twice',
 }
 
 export type CompanyStatus =
   | { kind: 'nice'; since: string } // ISO date the streak started; streak days are computed from it
   | { kind: 'changed'; on: string; category: EventCategory }
-  | { kind: 'naughty'; on: string; category: EventCategory } // demo shop only
-  | { kind: 'unclear'; on: string }
+  | { kind: 'naughty'; on: string; category: EventCategory }
+  | { kind: 'unclear'; on: string } // shown as "Check it Twice"
   | { kind: 'backfilling'; progress: number } // 0..1 while the coverage meter fills
 
 export interface Coverage {
@@ -63,7 +79,9 @@ export interface ChangeEvent {
   beforeCapturedAt: string // ISO timestamp
   afterCapturedAt: string
   source: 'time_machine' | 'watch' // Keenable Time Machine, or our own monitor
-  url: string // the page the change was seen on
+  url: string // the page the change was seen on (for a kept/missed promise: the evidence source)
+  reason?: string // the engine's one-line explanation
+  provisional?: boolean // newest change, not yet confirmed by a later check
   relatedClaim?: { text: string; page?: number } // a deck claim this change re-flags, when the company was scanned
 }
 
@@ -87,7 +105,20 @@ export interface Company {
     pricing?: PricingPlan[]
     positioning?: string // current headline / tagline
     customers?: string[] // logo names currently shown
+    employees?: number // LinkedIn
   }
+  verdict?: { status: 'nice' | 'naughty' | 'check_twice'; reason: string; coverage: number }
+  promises?: CompanyPromise[]
+}
+
+export interface CompanyPromise {
+  what: string
+  quote: string // the company's own words
+  madeOn: string // ISO date
+  deadline: string | null
+  deadlineText: string | null // as written: "Q3 2025", "coming soon"
+  status: 'pending' | 'kept' | 'missed' | 'dropped' | 'overdue'
+  evidence: { url: string; date: string; quote: string; kind: string }[]
 }
 
 // How a company is watched. Set when watching, editable on the company page.
@@ -162,7 +193,9 @@ export type WatchEvent =
   | { type: 'company'; company: Company } // a status or backfill update
   | { type: 'ping' }
 
-// Endpoints (JSON; every request sends `x-user-id`):
+// Endpoints (JSON; every request sends `x-user-id`). Served by apps/watch; the web app calls it at VITE_WATCH_API.
+// POST /api/watchlist also accepts a company name ({ url: "Daylight Computer" }): the engine finds its website,
+// pages and verified LinkedIn page itself.
 // GET  /api/lists                    -> WatchList[]
 // GET  /api/lists/:id                -> { list: WatchList, companies: Company[] }
 // GET  /api/companies/:id            -> { company: Company, events: ChangeEvent[] }

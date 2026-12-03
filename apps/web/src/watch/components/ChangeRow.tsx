@@ -8,7 +8,7 @@ import { host, shortDate } from '../format'
 const EASE = [0.23, 1, 0.32, 1] as const
 
 // Colour by what the change means for a buyer: red breaks a Nice streak, green is good news, amber is worth a look.
-const GOOD: EventCategory[] = ['price_down', 'plan_added', 'customer_added']
+const GOOD: EventCategory[] = ['price_down', 'plan_added', 'customer_added', 'headcount_up', 'promise_kept']
 function tone(e: ChangeEvent): 'contradicted' | 'supported' | 'unverified' | 'pending' {
   if (e.category === 'unclear') return 'pending'
   if (e.major) return 'contradicted'

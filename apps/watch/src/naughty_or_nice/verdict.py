@@ -1,7 +1,7 @@
 """A company's place on the list: naughty, nice, or not enough history to say.
 
   coverage    = months with at least one usable snapshot / months asked for, averaged over the company's pages
-  unknown     if coverage is below the minimum: we never guess
+  check_twice if coverage is below the minimum ("Check it Twice"): we never guess
   naughty     if a confirmed naughty event happened in the last `window_days`, or an unconfirmed one is the
               newest thing we know (the live flip)
   nice        otherwise
@@ -46,7 +46,7 @@ def months_between(a: datetime, b: datetime) -> int:
 
 @dataclass
 class Verdict:
-    status: str  # naughty | nice | unknown
+    status: str  # naughty | nice | check_twice
     coverage: float
     nice_streak_months: int
     reason: str
@@ -65,7 +65,7 @@ def verdict(events: list[dict], page_coverages: list[tuple[int, int]], *, histor
     streak = months_between(streak_from, now)
 
     if cov < min_coverage:
-        return Verdict("unknown", cov, streak, f"Not enough history: {cov:.0%} of months covered", last_naughty and last_naughty["occurred_at"])
+        return Verdict("check_twice", cov, streak, f"Check it Twice: only {cov:.0%} of months have verified facts", last_naughty and last_naughty["occurred_at"])
 
     if last_naughty and _parse(last_naughty["occurred_at"]) >= now - timedelta(days=window_days):
         state = "unconfirmed" if last_naughty.get("provisional") else "confirmed"

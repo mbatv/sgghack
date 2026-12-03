@@ -61,11 +61,11 @@ def add_company_by_name(name: str) -> tuple[str, dict]:
 
 
 def add_company(name: str, urls: dict[str, str], *, is_test: bool = False, domain: str | None = None,
-                discovery: str | None = None) -> str:
+                discovery: str | None = None, company_id: str | None = None) -> str:
     """Creates the company and its watches (paused) and starts the backfill in the background."""
     r = rt()
     ds = r.datastore
-    company_id = slug(name)
+    company_id = company_id or slug(name)
     if r.db.one("SELECT 1 FROM companies WHERE id = ?", (company_id,)):
         raise ValueError(f"{name} is already on the list")
     tag_uuid = ds.add_tag(f"🎅 {name}")
@@ -236,7 +236,7 @@ def refresh_status(company_id: str) -> None:
                          min_coverage=r.s.min_coverage)
     except KeyError:
         return
-    label = {"naughty": "🎅 Naughty", "nice": "🎅 Nice", "unknown": "🎅 Not enough history"}[v["verdict"]["status"]]
+    label = {"naughty": "🎅 Naughty", "nice": "🎅 Nice", "check_twice": "🎅 Check it Twice"}[v["verdict"]["status"]]
     for p in v["pages"]:
         if p["watch_uuid"]:
             r.status_cache[p["watch_uuid"]] = f"{label} · {v['verdict']['reason'][:80]}"

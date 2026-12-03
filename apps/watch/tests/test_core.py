@@ -194,7 +194,7 @@ def test_coverage_counts_months():
 
 def test_verdict_states():
     full = [(24, 24)]
-    assert verdict([], [(2, 24)], history_start="2025-01-01T00:00:00Z", now=NOW).status == "unknown"
+    assert verdict([], [(2, 24)], history_start="2025-01-01T00:00:00Z", now=NOW).status == "check_twice"
     v = verdict([], full, history_start="2025-01-01T00:00:00Z", now=NOW)
     assert v.status == "nice" and v.nice_streak_months == 23
     recent = {"label": "naughty", "occurred_at": "2026-11-20T00:00:00Z", "reason": "Plan removed", "provisional": True}
@@ -268,7 +268,7 @@ def test_unread_snapshots_never_make_a_company_nice(tmp_path):
     for m in range(1, 13):
         store_snapshot(db, PageRead("https://x.test/pricing", "ok", f"2026-{m:02d}-01T00:00:00Z", "t", f"page {m}", False, None), "time_machine")
     v = company_view(db, "x", history_start="2026-01-01T00:00:00Z", now=NOW)
-    assert v["verdict"]["status"] == "unknown" and v["pages"][0]["snapshots"] == 12 and v["pages"][0]["read"] == 0
+    assert v["verdict"]["status"] == "check_twice" and v["pages"][0]["snapshots"] == 12 and v["pages"][0]["read"] == 0
 
 
 def test_plan_name_may_sit_in_another_cell_near_the_price():

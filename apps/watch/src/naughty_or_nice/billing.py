@@ -104,15 +104,17 @@ class Billing:
                 return kind
         return None
 
-    async def create_checkout(self, kind: str) -> str:
+    async def create_checkout(self, kind: str, *, metadata: dict | None = None, success_url: str | None = None) -> str:
         product_id = self.db.get_setting(f"creem_product_{kind}")
         if not product_id:
             raise BillingError(503, "not_configured", "Products are not set up yet: run `non setup-creem`.")
-        checkout = await self.creem.checkouts.create(
-            product_id=product_id,
-            request_id="non_" + secrets.token_hex(8),
-            success_url=f"{self.s.public_base_url}/non/checkout/return",
-        )
+        params = {"product_id": product_id, "request_id": "non_" + secrets.token_hex(8)}
+        target = success_url or f"{self.s.public_base_url}/non/checkout/return"
+        if target.startswith("https://"):  # CREEM refuses localhost URLs
+            params["success_url"] = target
+        if metadata:
+            params["metadata"] = metadata
+        checkout = await self.creem.checkouts.create(**params)
         return checkout["checkout_url"]
 
     # ---- credits accounts and keys ----------------------------------------------------------------
@@ -182,12 +184,14 @@ class Billing:
         kind = self.product_kind(product_id)
         if kind is None:
             raise BillingError(400, "unknown_product", "That product is not sold here.")
+        web_uid = (checkout.get("metadata") or {}).get("uid")
         return await self._grant_order(order_id=order_id, checkout_id=checkout_id, customer_id=customer_id,
                                        product_id=product_id, kind=kind, units=units,
-                                       subscription=checkout.get("subscription"))
+                                       subscription=checkout.get("subscription"), web_uid=web_uid)
 
     async def _grant_order(self, *, order_id: str, checkout_id: str | None, customer_id: str, product_id: str,
-                           kind: str, units: int, subscription: Any = None, grant_id: str | None = None) -> dict:
+                           kind: str, units: int, subscription: Any = None, grant_id: str | None = None,
+                           web_uid: str | None = None) -> dict:
         with self.db.tx() as conn:
             conn.execute(
                 "INSERT OR IGNORE INTO orders (order_id, checkout_id, customer_id, product_id, product_kind, units) VALUES (?, ?, ?, ?, ?, ?)",
@@ -217,6 +221,7 @@ class Billing:
             existing_key = conn.execute(
                 "SELECT key_hash FROM api_keys WHERE creem_customer_id = ? AND disabled = 0 AND grant_id IS NULL", (customer_id,)
             ).fetchone()
+            first_time = row["fulfilled_at"] is None
             if row["fulfilled_at"] is None:
                 if existing_key is None and grant_id is None:
                     raw_key = "non_" + secrets.token_urlsafe(32)
@@ -230,6 +235,10 @@ class Billing:
                     "key_hash = ? WHERE order_id = ?",
                     (now_iso(), credits_txn, raw_key, hash_key(raw_key) if raw_key else (existing_key["key_hash"] if existing_key else None), order_id),
                 )
+        if web_uid and first_time:  # bought from the web app: credit that browser, once per order
+            from .contract import grant_web_purchase
+
+            grant_web_purchase(str(web_uid)[:80], kind, units)
         return {"order_id": order_id, "kind": kind, "customer_id": customer_id, "account_id": account_id}
 
     def reveal_key_once(self, checkout_id: str) -> str | None:

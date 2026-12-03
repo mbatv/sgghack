@@ -2,7 +2,7 @@
 {% block title %}{{ v.company.name }} · Naughty or Nice{% endblock %}
 {% block body %}{% set vd = v.verdict %}
 <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap">
-<div><h2 style="margin:0 0 6px">{{ v.company.name }} <span class="badge {{ vd.status }}" id="status-badge">{{ {'naughty':'Naughty','nice':'Nice','unknown':'Not enough history'}[vd.status] }}</span></h2>
+<div><h2 style="margin:0 0 6px">{{ v.company.name }} <span class="badge {{ vd.status }}" id="status-badge">{{ {'naughty':'Naughty','nice':'Nice','check_twice':'Check it Twice'}[vd.status] }}</span></h2>
 <p class="muted" style="margin:0" id="status-reason">{{ vd.reason }}</p></div>
 <form method="post" action="{{ url_for('naughty_or_nice.check_now', company_id=v.company.id) }}"><button type="submit">Check now</button></form>
 </div>
@@ -28,7 +28,7 @@
 </tbody></table>{% endif %}
 
 <h3>Timeline</h3>
-{% if not v.events %}<p class="muted">No events yet. {% if vd.status == 'unknown' %}Not enough history to judge.{% else %}Nothing naughty, nothing nice: the pages held steady.{% endif %}</p>{% endif %}
+{% if not v.events %}<p class="muted">No events yet. {% if vd.status == 'check_twice' %}Not enough verified history yet: check it twice.{% else %}Nothing naughty, nothing nice: the pages held steady.{% endif %}</p>{% endif %}
 <div class="card" {% if not v.events %}hidden{% endif %}>
 {% for e in v.events %}
 <div class="event">

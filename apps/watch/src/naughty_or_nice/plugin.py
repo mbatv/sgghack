@@ -25,6 +25,7 @@ def register_content_fetcher():
 @hookimpl
 def register_blueprints(datastore):
     rt().datastore = datastore
+    from .contract import contract_bp
     from .web import admin_bp, public_bp
 
     _start_poller()
@@ -35,6 +36,7 @@ def register_blueprints(datastore):
     return [
         {"blueprint": public_bp, "url_prefix": "/non", "login_required": False},
         {"blueprint": admin_bp, "url_prefix": "/non/admin", "login_required": True},
+        {"blueprint": contract_bp, "login_required": False},  # the web app's watch contract at /api/...
     ]
 
 
