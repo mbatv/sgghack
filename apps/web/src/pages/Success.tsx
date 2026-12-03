@@ -48,6 +48,18 @@ function WatchSuccess({ product }: { product: 'watchlist' | 'receipts' }) {
             const r = await watchApi.watchFromScan(pending).catch(() => null)
             if (r && !('error' in r)) setAdded({ id: r.company.id, name: r.company.name })
           }
+          // a website check from the home page that needed the plan first
+          let pendingAdd: string | null = null
+          try {
+            pendingAdd = sessionStorage.getItem('nn.pendingAdd')
+            sessionStorage.removeItem('nn.pendingAdd')
+          } catch {
+            // ignore
+          }
+          if (product === 'watchlist' && pendingAdd) {
+            const r = await watchApi.addCompany(pendingAdd).catch(() => null)
+            if (r && !('error' in r)) setAdded({ id: r.company.id, name: r.company.name })
+          }
           setReady(me)
           refreshWatchMe()
           return

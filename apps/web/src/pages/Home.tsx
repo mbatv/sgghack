@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
 import { motion } from 'motion/react'
 import { api } from '../api/client'
+import { watchApi, watchIsLive } from '../watch/api'
 import { useCredits } from '../credits'
 import { WATCH_PRODUCTS } from '@sgg/shared'
 import { useCopy } from '../copy'
@@ -69,6 +70,23 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
     setBusy(true)
     setError(null)
     try {
+      // Website only, with the real engine connected: hand the site to the engine. It finds the site and LinkedIn,
+      // reads the Time Machine history, extracts pricing, customers, team and promises and judges them.
+      if (!file && watchIsLive) {
+        const added = await watchApi.addCompany(site)
+        if ('error' in added) {
+          try {
+            sessionStorage.setItem('nn.pendingAdd', site)
+          } catch {
+            // ignore
+          }
+          const { checkoutUrl } = await watchApi.checkout('watchlist')
+          location.assign(checkoutUrl)
+          return
+        }
+        navigate(`/watch/${added.company.id}`)
+        return
+      }
       const res = await api.startScan(file, site)
       if ('error' in res) {
         onNeedCredits()
@@ -131,7 +149,9 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
                       ? 'Add the company’s website to start'
                       : file
                         ? 'Uses 1 report credit'
-                        : 'Website-only check · uses 1 report credit')}
+                        : watchIsLive
+                          ? 'Live check of the site, its history and promises'
+                          : 'Website-only check · uses 1 report credit')}
                 </p>
               </div>
             </motion.form>

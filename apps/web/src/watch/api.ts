@@ -329,3 +329,6 @@ const realApi: WatchApi = {
 
 // With VITE_WATCH_API set, the watch pages always use the real engine, even when the deck product runs on demo data.
 export const watchApi: WatchApi = isMock && !WATCH_BASE ? mockApi : realApi
+
+// True when the watch pages talk to Henry's engine (real data), false on the in-browser demo.
+export const watchIsLive = !(isMock && !WATCH_BASE)
