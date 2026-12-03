@@ -1,0 +1,33 @@
+.stamp {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.stamp-pending {
+  background: var(--pending);
+  color: var(--pending-ink);
+}
+
+.stamp-supported {
+  background: var(--nice);
+  color: var(--nice-ink);
+}
+
+.stamp-contradicted {
+  background: var(--naughty);
+  color: var(--naughty-ink);
+}
+
+.stamp-unverified {
+  background: var(--check);
+  color: var(--check-ink);
+}

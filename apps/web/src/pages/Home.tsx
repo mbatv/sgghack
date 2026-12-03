@@ -4,14 +4,35 @@ import { ArrowRight } from 'lucide-react'
 import { motion } from 'motion/react'
 import { api } from '../api/client'
 import { useCredits } from '../credits'
-import { useCopy } from '../theme/ThemeProvider'
+import { useCopy } from '../copy'
 import { Dropzone } from '../components/Dropzone'
+import { HowItWorks } from '../components/HowItWorks'
+import { PlanTiles } from '../components/PlanTiles'
 import './Home.css'
 
 const rise = {
   hidden: { opacity: 0, y: 24 },
   show: (i: number) => ({ opacity: 1, y: 0, transition: { delay: 0.08 * i, duration: 0.6, ease: [0.22, 1, 0.36, 1] as const } }),
 }
+
+const REPORT = [
+  {
+    title: 'Every claim, checked',
+    text: 'Each claim from the deck marked verified, contradicted or unverified, with the quote and link behind it.',
+  },
+  {
+    title: 'What the website used to say',
+    text: 'The customers, team, pricing and home pages compared with 6 and 12 months ago: vanished logos, a shrinking team, quiet pivots, price changes.',
+  },
+  {
+    title: 'Comparables',
+    text: 'The closest competitors in one sourced table, with their funding and pricing.',
+  },
+  {
+    title: 'A score and what to ask',
+    text: 'One score out of 100 and the open questions to raise on the next founder call.',
+  },
+]
 
 function normaliseUrl(v: string): string | null {
   const s = v.trim()
@@ -60,11 +81,15 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
     <main className="home">
       <section className="hero wrap">
         <motion.h1 className="hero-title display" variants={rise} initial="hidden" animate="show" custom={0}>
-          Is this deck naughty or nice?
+          Due diligence on any pitch deck, in minutes
         </motion.h1>
-        <motion.p className="hero-sub" variants={rise} initial="hidden" animate="show" custom={1}>
-          Drop a pitch deck. We check every claim against the web and the company’s own site history.
-        </motion.p>
+        <motion.div className="hero-sub" variants={rise} initial="hidden" animate="show" custom={1}>
+          <p>
+            Upload the deck and the company’s website. We check every claim against the open web, the
+            company’s own site history and its closest competitors, and show the source for each finding.
+          </p>
+          {copy.aside && <p className="hero-aside">{copy.aside}</p>}
+        </motion.div>
 
         <motion.form className="scan-form" onSubmit={submit} variants={rise} initial="hidden" animate="show" custom={2}>
           <Dropzone file={file} onFile={setFile} />
@@ -88,12 +113,42 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
           </div>
           <div className="submit-col">
             <button className="btn scan-btn" type="submit" disabled={!ready}>
-              {busy ? copy.scanning : 'Scan deck'} <ArrowRight size={18} aria-hidden="true" />
+              {busy ? copy.scanning : 'Run diligence'} <ArrowRight size={18} aria-hidden="true" />
             </button>
-            <p className="field-hint">{error ?? 'Uses 1 scan'}</p>
+            <p className="field-hint">{error ?? 'Uses 1 report credit'}</p>
           </div>
         </motion.form>
       </section>
+
+      <HowItWorks />
+
+      <section className="report wrap" aria-labelledby="report-title">
+        <h2 id="report-title" className="section-title display">
+          One report per deck
+        </h2>
+        <dl className="report-list">
+          {REPORT.map((r) => (
+            <div key={r.title}>
+              <dt>{r.title}</dt>
+              <dd>{r.text}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      <section className="pricing wrap" id="pricing" aria-labelledby="pricing-title">
+        <h2 id="pricing-title" className="section-title display">
+          Pay per report
+        </h2>
+        <PlanTiles />
+      </section>
+
+      <footer className="footer wrap">
+        <p className="footer-brand display">{copy.brand}</p>
+        <p className="footer-meta">
+          Search, page history and comparables by Keenable. Payments by CREEM. Built at Arctic Express, December 2026.
+        </p>
+      </footer>
     </main>
   )
 }

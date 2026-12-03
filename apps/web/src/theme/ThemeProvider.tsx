@@ -55,27 +55,3 @@ export function useTheme(): ThemeState {
   if (!ctx) throw new Error('useTheme outside ThemeProvider')
   return ctx
 }
-
-// Copy that changes with the skin: festive in xmas, straight in plain.
-export function useCopy() {
-  const { skin } = useTheme()
-  return skin === 'xmas' ? XMAS : PLAIN
-}
-
-const XMAS = {
-  tagline: 'Checked twice.',
-  nice: 'Nice',
-  naughty: 'Naughty',
-  check: 'Check twice',
-  pending: 'Checking',
-  scanning: 'Checking the list…',
-}
-
-const PLAIN = {
-  tagline: 'Every claim, verified.',
-  nice: 'Verified',
-  naughty: 'Contradicted',
-  check: 'Unverified',
-  pending: 'Checking',
-  scanning: 'Verifying claims…',
-}

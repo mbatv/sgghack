@@ -76,7 +76,7 @@ export type ScanEvent =
 export type Product = 'single' | 'pack10' | 'founder'
 
 export const PRODUCTS: Record<Product, { name: string; priceEur: number; credits: number }> = {
-  single: { name: 'Single scan', priceEur: 15, credits: 1 },
+  single: { name: 'Single report', priceEur: 15, credits: 1 },
   pack10: { name: 'Investor pack', priceEur: 99, credits: 10 },
   founder: { name: 'Founder self-check', priceEur: 29, credits: 1 },
 }

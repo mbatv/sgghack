@@ -2,23 +2,25 @@ import { Link } from 'react-router-dom'
 import { Moon, Square, Sun, TreePine } from 'lucide-react'
 import { useTheme } from '../theme/ThemeProvider'
 import { useCredits } from '../credits'
+import { useCopy } from '../copy'
 import './TopBar.css'
 
 export function TopBar({ onBuy }: { onBuy: () => void }) {
   const { skin, theme, toggleSkin, toggleTheme } = useTheme()
   const { credits } = useCredits()
+  const copy = useCopy()
 
   return (
     <header className="topbar wrap">
-      <Link to="/" className="wordmark display" aria-label="Naughty or Nice, home">
-        Naughty or Nice
+      <Link to="/" className="wordmark display" aria-label={`${copy.brand}, home`}>
+        {copy.brand}
       </Link>
       <div className="topbar-right">
         <span className="credits num" aria-live="polite">
-          {credits === null ? '…' : credits} {credits === 1 ? 'scan' : 'scans'} left
+          {credits === null ? '…' : credits} {credits === 1 ? 'report' : 'reports'} left
         </span>
         <button className="btn btn-small" onClick={onBuy}>
-          Buy scans
+          Buy reports
         </button>
         <div className="toggles">
           <button

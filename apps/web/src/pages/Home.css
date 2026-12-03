@@ -11,12 +11,10 @@
 }
 
 .hero-title {
-  font-size: var(--step-head);
-  max-width: 14ch;
+  font-size: clamp(2.25rem, 1.2rem + 4vw, 5rem);
 }
 
 .hero-sub {
-  max-width: 46ch;
   font-size: var(--step-lead);
   line-height: 1.4;
   color: var(--ink);
@@ -72,5 +70,93 @@
 
   .scan-btn {
     width: 100%;
+  }
+}
+
+.hero-title {
+  max-width: 17ch;
+}
+
+.hero-sub {
+  display: grid;
+  gap: 14px;
+}
+
+.hero-sub p:first-child {
+  max-width: 52ch;
+}
+
+.hero-aside {
+  color: var(--accent);
+  font-size: var(--step-body);
+}
+
+.section-title {
+  font-size: clamp(1.75rem, 1rem + 2.6vw, 3.25rem);
+}
+
+.report {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 40px;
+  padding-block: 160px;
+}
+
+.report-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 48px 40px;
+  margin: 0;
+}
+
+.report-list dt {
+  font-size: var(--step-lead);
+  font-weight: 600;
+  line-height: 1.25;
+  margin-bottom: 10px;
+}
+
+.report-list dd {
+  margin: 0;
+}
+
+.pricing {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 40px;
+  padding-bottom: 160px;
+}
+
+.footer {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 20px;
+  padding-top: 80px;
+  padding-bottom: 40px;
+  background: var(--surface);
+}
+
+.footer-brand {
+  font-size: clamp(3rem, 1rem + 9vw, 10rem);
+}
+
+.footer-meta {
+  color: var(--muted);
+  font-size: var(--step-small);
+}
+
+@media (max-width: 900px) {
+  .report {
+    grid-template-columns: 1fr;
+    padding-block: 96px;
+  }
+
+  .report-list {
+    grid-template-columns: 1fr;
+    gap: 28px;
   }
 }
