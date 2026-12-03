@@ -92,7 +92,7 @@
   position: absolute;
   left: 0;
   right: 0;
-  top: 0;
+  top: 64px;
   height: 48px;
   z-index: 3;
   pointer-events: none;
@@ -147,7 +147,6 @@
 .forest {
   position: relative;
   z-index: 1;
-  margin-bottom: -2px;
   height: clamp(140px, 16vw, 220px);
   margin-top: 40px;
 }
@@ -212,13 +211,12 @@
 }
 
 .cane-a {
-  transform: rotate(-24deg);
+  transform: rotate(-14deg);
 }
 
-/* the second cane mirrors the first and crosses it mid-stem, like an X */
 .cane-b {
-  margin-left: -46px;
-  transform: rotate(24deg) scaleX(-1);
+  margin-left: -18px;
+  transform: rotate(16deg) scaleX(-1);
 }
 
 .cane-base,
@@ -268,7 +266,7 @@
   }
 
   .lights {
-    top: 0;
+    top: 60px;
   }
 }
 
@@ -278,60 +276,4 @@
   :root[data-festive] .btn:not(:disabled):hover {
     animation: none;
   }
-}
-
-/* /christmas page frame */
-.festive-page {
-  position: relative;
-}
-
-.festive-canes {
-  position: relative;
-  z-index: 2;
-  height: 0;
-}
-
-.festive-canes .canes {
-  right: var(--margin);
-  top: 36px;
-}
-
-.festive-canes .cane {
-  width: 64px;
-  height: 128px;
-}
-
-.festive-footer {
-  position: relative;
-  z-index: 1;
-}
-
-.festive-footer-body {
-  display: grid;
-  gap: 12px;
-  padding-top: 24px;
-  padding-bottom: 48px;
-  background: #fff7ea;
-  color: #0b2418;
-}
-
-.festive-footer-title {
-  font-family: 'Mountains of Christmas', var(--font-display);
-  font-weight: 700;
-  font-size: clamp(3rem, 1.5rem + 5vw, 6.5rem);
-  line-height: 1;
-  color: #e3263a;
-}
-
-.festive-footer-meta {
-  color: #3d5a47;
-  font-size: var(--step-small);
-}
-
-/* Headings inside the List get the storybook face too */
-:root[data-festive] .festive-page h1 {
-  font-family: 'Mountains of Christmas', var(--font-display);
-  font-weight: 700;
-  text-transform: none;
-  letter-spacing: 0;
 }

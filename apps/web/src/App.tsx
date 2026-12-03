@@ -16,17 +16,16 @@ import { CompanyPage } from './watch/pages/CompanyPage'
 import { ReceiptPage } from './watch/pages/ReceiptPage'
 import { AddCompany } from './watch/pages/AddCompany'
 import { DemoShop } from './watch/pages/DemoShop'
-import { Christmas } from './pages/Christmas'
 
 function Shell() {
-  const { skin, theme, festive } = useTheme()
+  const { skin, theme } = useTheme()
   const [pricing, setPricing] = useState<{ open: boolean; reason?: string }>({ open: false })
   const closePricing = useCallback(() => setPricing({ open: false }), [])
 
   return (
     <>
-      {skin === 'xmas' && theme === 'dark' && !festive && <Aurora />}
-      {skin === 'xmas' && (festive ? <Snowfall key="festive" density={200} scale={1.6} /> : <Snowfall key={theme} />)}
+      {skin === 'xmas' && theme === 'dark' && <Aurora />}
+      {skin === 'xmas' && <Snowfall key={theme} />}
       <TopBar />
       <Routes>
         <Route path="/" element={<ListPage />} />
@@ -35,7 +34,6 @@ function Shell() {
         <Route path="/receipt/:id" element={<ReceiptPage />} />
         <Route path="/add" element={<AddCompany />} />
         <Route path="/shop" element={<DemoShop />} />
-        <Route path="/christmas" element={<Christmas />} />
         {/* Earlier deck-diligence product, kept reachable */}
         <Route path="/deck" element={<Home onNeedCredits={() => setPricing({ open: true, reason: 'You’re out of reports. Pick a pack to run this one.' })} />} />
         <Route path="/scan/:id" element={<Scan />} />
