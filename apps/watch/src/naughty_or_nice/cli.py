@@ -8,6 +8,7 @@ import json
 import os
 import sys
 import urllib.parse
+import urllib.error
 import urllib.request
 
 from .config import ROOT, get_settings
@@ -59,12 +60,15 @@ async def doctor() -> int:
             await c.aclose()
     print("Claude (Elfred)")
     try:
-        import anthropic
+        from .elfred import make_client
 
-        m = await anthropic.AsyncAnthropic().models.retrieve(s.anthropic_model)
+        m = await make_client(max_retries=1).models.retrieve(s.anthropic_model)
         _ok(f"model {m.id} available")
     except Exception as e:
-        _bad(f"Anthropic: {e}"); failures += 1
+        hint = ""
+        if "anthropic-workspace-id" in str(e):
+            hint = " -> set ANTHROPIC_WORKSPACE_ID in .env (Console: Settings > Workspaces), or use a workspace key"
+        _bad(f"Anthropic: {str(e)[:200]}{hint}"); failures += 1
     print("Public URL")
     if s.public_base_url.startswith("https://"):
         _ok(f"{s.public_base_url}: webhooks can be delivered")
@@ -108,18 +112,24 @@ async def setup_creem() -> int:
     return 0
 
 
-def seed(path: str, base: str) -> int:
-    rows = json.loads(open(path, encoding="utf-8").read())
-    for r in rows:
-        data = urllib.parse.urlencode({k: r.get(k, "") for k in ("name", "pricing", "homepage", "customers")}
-                                      | ({"is_test": "1"} if r.get("is_test") else {})).encode()
-        req = urllib.request.Request(f"{base}/non/admin/add", data=data, method="POST")
+def seed(path: str, base: str, datastore: str) -> int:
+    """Adds the companies in a JSON file through the running server, authenticated with its API token."""
+    settings = json.loads(open(os.path.join(datastore, "changedetection.json"), encoding="utf-8").read())
+    token = (settings.get("settings") or {}).get("application", {}).get("api_access_token")
+    if not token:
+        print("No API token in the datastore: start the server once first (`non serve`).")
+        return 1
+    failures = 0
+    for r in json.loads(open(path, encoding="utf-8").read()):
+        req = urllib.request.Request(f"{base}/non/admin-api/companies", data=json.dumps(r).encode(), method="POST",
+                                     headers={"Content-Type": "application/json", "x-api-key": token})
         try:
             with urllib.request.urlopen(req, timeout=60) as resp:
-                print(f"{r['name']}: {resp.status} {resp.url}")
-        except Exception as e:
-            print(f"{r['name']}: {e}")
-    return 0
+                print(f"{r['name']}: added ({json.loads(resp.read())['company_id']})")
+        except urllib.error.HTTPError as e:
+            print(f"{r['name']}: {e.code} {e.read().decode()[:200]}")
+            failures += e.code != 409  # already on the list is fine
+    return 1 if failures else 0
 
 
 def serve(port: int, datastore: str) -> int:
@@ -142,6 +152,7 @@ def main() -> None:
     sp = sub.add_parser("seed", help="put the companies in a JSON file on the list (server must be running)")
     sp.add_argument("file")
     sp.add_argument("--base", default="http://localhost:5055")
+    sp.add_argument("--datastore", default=str(ROOT / "data" / "datastore"))
     sv = sub.add_parser("serve", help="start changedetection.io with the plugin")
     sv.add_argument("--port", type=int, default=5055)
     sv.add_argument("--datastore", default=str(ROOT / "data" / "datastore"))
@@ -151,6 +162,6 @@ def main() -> None:
     if a.cmd == "setup-creem":
         sys.exit(asyncio.run(setup_creem()))
     if a.cmd == "seed":
-        sys.exit(seed(a.file, a.base))
+        sys.exit(seed(a.file, a.base, a.datastore))
     if a.cmd == "serve":
         serve(a.port, a.datastore)

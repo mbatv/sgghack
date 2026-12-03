@@ -23,6 +23,8 @@ class Runtime:
         self.datastore: Any = None  # changedetection.io's store, set when the plugin mounts
         self.force_store: set[str] = set()  # watch uuids whose next live read must be stored ("Check now")
         self.status_cache: dict[str, str] = {}  # watch uuid -> short text for the watch list
+        self._keenable_clients: dict[int, Any] = {}
+        self._keenable_override: Any = None  # tests
 
     # ---- loop ---------------------------------------------------------------------------------
 
@@ -53,15 +55,27 @@ class Runtime:
 
         return TimeMachine(self.s.keenable_api_key, self.s.keenable_base_url)
 
-    @cached_property
+    @property
     def keenable(self):
+        """The Keenable SDK client for the running event loop. changedetection.io runs each worker on its own loop,
+        and an async HTTP client is bound to the loop it was created on, so each loop gets its own client."""
+        if self._keenable_override is not None:
+            return self._keenable_override
         from keenable import AsyncKeenable
 
         from .config import NotConfigured
 
         if not self.s.keenable_api_key:
             raise NotConfigured("KEENABLE_API_KEY is not set")
-        return AsyncKeenable(api_key=self.s.keenable_api_key)
+        try:
+            loop_id = id(asyncio.get_running_loop())
+        except RuntimeError:
+            loop_id = 0
+        with self._lock:
+            client = self._keenable_clients.get(loop_id)
+            if client is None:
+                client = self._keenable_clients[loop_id] = AsyncKeenable(api_key=self.s.keenable_api_key)
+            return client
 
     @cached_property
     def creem(self):

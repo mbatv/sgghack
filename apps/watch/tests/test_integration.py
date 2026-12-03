@@ -81,7 +81,8 @@ def stack(tmp_path_factory):
     r = runtime_mod.Runtime(s)
     runtime_mod._runtime = r
     fakes = SimpleNamespace(tm=FakeTM({URL: history()}), creem=FakeCreem(), extractor=FakeExtractor(), keenable=FakeKeenable())
-    r.__dict__.update(tm=fakes.tm, creem=fakes.creem, extractor=fakes.extractor, keenable=fakes.keenable)
+    r.__dict__.update(tm=fakes.tm, creem=fakes.creem, extractor=fakes.extractor)
+    r._keenable_override = fakes.keenable
 
     from changedetectionio import store
     from changedetectionio.flask_app import changedetection_app

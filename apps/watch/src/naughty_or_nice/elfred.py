@@ -72,10 +72,16 @@ class PageTooLong(ValueError):
 MAX_PAGE_CHARS = 300_000
 
 
+def make_client(max_retries: int = 4) -> anthropic.AsyncAnthropic:
+    s = get_settings()
+    headers = {"anthropic-workspace-id": s.anthropic_workspace_id} if s.anthropic_workspace_id else None
+    return anthropic.AsyncAnthropic(max_retries=max_retries, default_headers=headers)
+
+
 class ClaudeExtractor:
     def __init__(self, client: anthropic.AsyncAnthropic | None = None, model: str | None = None, effort: str | None = None):
         s = get_settings()
-        self.client = client or anthropic.AsyncAnthropic(max_retries=4)
+        self.client = client or make_client()
         self.model = model or s.anthropic_model
         self.effort = effort or s.anthropic_effort
 

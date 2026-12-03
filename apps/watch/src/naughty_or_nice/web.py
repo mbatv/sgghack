@@ -349,6 +349,30 @@ def keenable_webhook():
     return jsonify({"ok": True})
 
 
+@public_bp.post("/admin-api/companies")
+def admin_api_add_company():
+    """Add a company from scripts (`non seed`). Authenticated with changedetection.io's own API token."""
+    import hmac
+
+    from .companies import add_company as create
+
+    settings = (rt().datastore.data.get("settings") or {}).get("application") or {}
+    token = settings.get("api_access_token") or ""
+    given = request.headers.get("x-api-key", "")
+    if not token or not hmac.compare_digest(token, given):
+        return jsonify({"error": "unauthorized"}), 401
+    body = request.get_json(silent=True) or {}
+    name = str(body.get("name") or "").strip()
+    urls = {k: str(body.get(k) or "").strip() for k in ("pricing", "homepage", "customers")}
+    if not name or not any(urls.values()):
+        return jsonify({"error": "invalid_company", "message": "name and at least one page URL"}), 400
+    try:
+        cid = create(name, urls, is_test=bool(body.get("is_test")))
+    except ValueError as e:
+        return jsonify({"error": "invalid_company", "message": str(e)}), 409
+    return jsonify({"company_id": cid}), 201
+
+
 # ---- admin (behind changedetection.io's own login, when a password is set) ------------------------
 
 @admin_bp.route("/add", methods=["GET", "POST"])
