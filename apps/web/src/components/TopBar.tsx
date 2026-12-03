@@ -1,30 +1,33 @@
 import { Link, NavLink } from 'react-router-dom'
-import { Moon, Square, Sun, TreePine } from 'lucide-react'
+import { Moon, Plus, Square, Sun, TreePine } from 'lucide-react'
 import { useTheme } from '../theme/ThemeProvider'
-import { useCredits } from '../credits'
-import { useCopy } from '../copy'
+import { useWatchMe } from '../watch/useWatchMe'
 import './TopBar.css'
 
-export function TopBar({ onBuy }: { onBuy: () => void }) {
+export function TopBar() {
   const { skin, theme, toggleSkin, toggleTheme } = useTheme()
-  const { credits } = useCredits()
-  const copy = useCopy()
+  const { me } = useWatchMe()
 
   return (
     <header className="topbar wrap">
-      <Link to="/" className="wordmark display" aria-label={`${copy.brand}, home`}>
-        {copy.brand}
+      <Link to="/" className="wordmark display" aria-label="The Naughty or Nice List, home">
+        The Naughty or Nice List
       </Link>
-      <div className="topbar-right">
-        <NavLink to="/live" className="topbar-link">
-          Live mode
+      <nav className="topbar-tabs" aria-label="Main">
+        <NavLink to="/" end className="topbar-tab">
+          The List
         </NavLink>
+        <NavLink to="/changes" className="topbar-tab">
+          Changes
+        </NavLink>
+      </nav>
+      <div className="topbar-right">
         <span className="credits num" aria-live="polite">
-          {credits === null ? '…' : credits} {credits === 1 ? 'report' : 'reports'} left
+          {me === null ? '…' : me.credits} {me?.credits === 1 ? 'receipt credit' : 'receipt credits'}
         </span>
-        <button className="btn btn-small" onClick={onBuy}>
-          Buy reports
-        </button>
+        <Link to="/add" className="btn btn-small">
+          <Plus size={16} aria-hidden="true" /> Add a company
+        </Link>
         <div className="toggles">
           <button
             className="toggle"

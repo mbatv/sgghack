@@ -1,0 +1,264 @@
+import type { ChangeEvent, Company, PricingPlan, Receipt, SignalId, WatchEvent, WatchList, WatchProduct } from '@sgg/shared'
+import { MAJOR_CATEGORIES } from '@sgg/shared'
+import { isMock, userId } from '../api/client'
+import { COMPANIES, EVENTS, LISTS } from './data'
+
+export interface WatchApi {
+  lists(): Promise<WatchList[]>
+  list(id: string): Promise<{ list: WatchList; companies: Company[] }>
+  company(id: string): Promise<{ company: Company; events: ChangeEvent[] }>
+  changes(q?: { major?: boolean; list?: string; signal?: SignalId }): Promise<ChangeEvent[]>
+  subscribe(onEvent: (e: WatchEvent) => void): () => void
+  getReceipt(eventId: string): Promise<Receipt | { error: 'no_credits' } | { error: 'no_snapshot'; refunded: true }>
+  receipt(id: string): Promise<Receipt>
+  addCompany(url: string): Promise<{ company: Company } | { error: 'no_plan' }>
+  me(): Promise<{ credits: number; watchlist: boolean }>
+  checkout(product: WatchProduct): Promise<{ checkoutUrl: string }>
+  demoShop(): Promise<{ url: string; plans: PricingPlan[] }>
+  setDemoPrice(plan: string, price: string): Promise<void>
+  runDemoCheck(): Promise<void>
+}
+
+// ---------- mock ----------
+
+const companies = new Map(COMPANIES.map((c) => [c.id, structuredClone(c)]))
+const events = [...EVENTS]
+const lists = structuredClone(LISTS)
+const receipts = new Map<string, Receipt>()
+const listeners = new Set<(e: WatchEvent) => void>()
+const emit = (e: WatchEvent) => listeners.forEach((l) => l(e))
+let shopPlans: PricingPlan[] = structuredClone(COMPANIES.find((c) => c.id === 'northpole')!.facts.pricing!)
+
+function store<T>(key: string, fallback: T): T {
+  try {
+    const v = localStorage.getItem(key)
+    return v === null ? fallback : (JSON.parse(v) as T)
+  } catch {
+    return fallback
+  }
+}
+function save(key: string, v: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(v))
+  } catch {
+    // ignore
+  }
+}
+
+// Stable fake hash so a receipt looks like a real content hash.
+function hash(s: string): string {
+  let out = ''
+  for (let round = 0; round < 8; round++) {
+    let h = 0x811c9dc5 ^ round
+    for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193)
+    out += (h >>> 0).toString(16).padStart(8, '0')
+  }
+  return out
+}
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+const mockApi: WatchApi = {
+  async lists() {
+    return lists
+  },
+  async list(id) {
+    const list = lists.find((l) => l.id === id) ?? lists[0]
+    const mine = list.kind === 'mine' ? store<string[]>('nn.watch.mine', []) : list.companyIds
+    return { list, companies: mine.map((cid) => companies.get(cid)).filter((c): c is Company => !!c) }
+  },
+  async company(id) {
+    const company = companies.get(id)
+    if (!company) throw new Error('not found')
+    return { company, events: events.filter((e) => e.companyId === id).sort((a, b) => b.afterCapturedAt.localeCompare(a.afterCapturedAt)) }
+  },
+  async changes(q = {}) {
+    const inList = q.list ? new Set(lists.find((l) => l.id === q.list)?.companyIds) : null
+    return events
+      .filter((e) => (q.major ? e.major : true) && (!q.signal || e.signal === q.signal) && (!inList || inList.has(e.companyId)))
+      .sort((a, b) => b.afterCapturedAt.localeCompare(a.afterCapturedAt))
+  },
+  subscribe(onEvent) {
+    listeners.add(onEvent)
+    return () => listeners.delete(onEvent)
+  },
+  async getReceipt(eventId) {
+    const credits = store('nn.watch.credits', 3)
+    if (credits <= 0) return { error: 'no_credits' }
+    const e = events.find((x) => x.id === eventId)
+    if (!e) return { error: 'no_snapshot', refunded: true }
+    save('nn.watch.credits', credits - 1)
+    const id = `R-${hash(e.id).slice(0, 8).toUpperCase()}`
+    const r: Receipt = {
+      id, eventId, url: e.url,
+      capturedBefore: e.beforeCapturedAt, capturedAfter: e.afterCapturedAt,
+      hashBefore: hash(e.beforeQuote || e.before), hashAfter: hash(e.afterQuote || e.after),
+      category: e.category, oldValue: e.before, newValue: e.after, source: e.source,
+      signature: `ed25519:${hash(id + e.id).slice(0, 48)}`,
+      verifyUrl: `${location.origin}/receipt/${id}`,
+    }
+    receipts.set(id, r)
+    save(`nn.watch.receipt.${id}`, r)
+    return r
+  },
+  async receipt(id) {
+    const r = receipts.get(id) ?? store<Receipt | null>(`nn.watch.receipt.${id}`, null)
+    if (!r) throw new Error('not found')
+    return r
+  },
+  async addCompany(url) {
+    if (!store('nn.watch.plan', false)) return { error: 'no_plan' }
+    let domain = url.trim()
+    try {
+      domain = new URL(/^https?:\/\//.test(domain) ? domain : `https://${domain}`).hostname.replace(/^www\./, '')
+    } catch {
+      // keep what was typed
+    }
+    const id = `mine-${domain}`
+    const name = domain.split('.')[0].replace(/^./, (c) => c.toUpperCase())
+    const company: Company = {
+      id, name, domain, status: { kind: 'backfilling', progress: 0 }, watchingSince: new Date().toISOString().slice(0, 10),
+      tracked: [
+        { signal: 'pricing', url: `https://${domain}/pricing` },
+        { signal: 'positioning', url: `https://${domain}` },
+        { signal: 'customers', url: `https://${domain}/customers` },
+      ],
+      coverage: { requested: 24, captured: 0, months: Array.from({ length: 24 }, (_, i) => ({ month: new Date(Date.UTC(2025, i, 1)).toISOString().slice(0, 7), captured: false })) },
+      facts: {},
+    }
+    companies.set(id, company)
+    save('nn.watch.mine', [...new Set([...store<string[]>('nn.watch.mine', []), id])])
+    // Backfill: the coverage meter fills, then the status settles. No history means "watching since today", not a guess.
+    void (async () => {
+      for (let i = 1; i <= 24; i++) {
+        await wait(120)
+        const c = companies.get(id)!
+        c.coverage.months[i - 1].captured = i % 7 !== 3
+        c.coverage.captured = c.coverage.months.filter((m) => m.captured).length
+        c.status = i < 24 ? { kind: 'backfilling', progress: i / 24 } : { kind: 'nice', since: c.coverage.months.find((m) => m.captured)!.month + '-01' }
+        emit({ type: 'company', company: structuredClone(c) })
+      }
+    })()
+    return { company }
+  },
+  async me() {
+    return { credits: store('nn.watch.credits', 3), watchlist: store('nn.watch.plan', false) }
+  },
+  async checkout(product) {
+    if (product === 'receipts') save('nn.watch.credits', store('nn.watch.credits', 3) + 10)
+    else save('nn.watch.plan', true)
+    return { checkoutUrl: `/success?mock=1&product=${product}` }
+  },
+  async demoShop() {
+    return { url: 'https://northpole.example/pricing', plans: shopPlans }
+  },
+  async setDemoPrice(plan, price) {
+    shopPlans = shopPlans.map((p) => (p.name === plan ? { ...p, price } : p))
+  },
+  async runDemoCheck() {
+    const shop = companies.get('northpole')!
+    const before = shop.facts.pricing ?? []
+    const changed = shopPlans.find((p) => before.find((b) => b.name === p.name)?.price !== p.price)
+    await wait(1500) // the monitor run
+    if (!changed) return
+    const old = before.find((b) => b.name === changed.name)!.price
+    const up = parseFloat(changed.price.replace(/[^\d.]/g, '')) > parseFloat(old.replace(/[^\d.]/g, ''))
+    const now = new Date().toISOString()
+    const e: ChangeEvent = {
+      id: `e-shop-${Date.now()}`, companyId: 'northpole', companyName: shop.name, signal: 'pricing',
+      category: up ? 'price_up' : 'price_down', major: up && MAJOR_CATEGORIES.includes('price_up'),
+      before: `${changed.name} ${old}`, after: `${changed.name} ${changed.price}`,
+      beforeQuote: `${changed.name} — ${old}`, afterQuote: `${changed.name} — ${changed.price}`,
+      beforeCapturedAt: new Date(Date.now() - 86400000).toISOString(), afterCapturedAt: now,
+      source: 'watch', url: 'https://northpole.example/pricing',
+    }
+    events.push(e)
+    shop.facts.pricing = structuredClone(shopPlans)
+    shop.latest = e
+    shop.status = up ? { kind: 'naughty', on: now.slice(0, 10), category: 'price_up' } : shop.status
+    const m = shop.coverage.months.at(-1)
+    if (m) m.event = true
+    emit({ type: 'event', event: e })
+    emit({ type: 'company', company: structuredClone(shop) })
+  },
+}
+
+// ---------- real (Henry's backend) ----------
+
+async function get<T>(path: string): Promise<T> {
+  const res = await fetch(path, { headers: { 'x-user-id': userId() } })
+  if (!res.ok) throw new Error(`${res.status}`)
+  return res.json() as Promise<T>
+}
+async function post<T>(path: string, body: unknown): Promise<{ status: number; data: T }> {
+  const res = await fetch(path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-user-id': userId() },
+    body: JSON.stringify(body),
+  })
+  const data = res.status === 204 || res.status === 202 ? (null as T) : ((await res.json()) as T)
+  return { status: res.status, data }
+}
+
+const realApi: WatchApi = {
+  lists: () => get('/api/lists'),
+  list: (id) => get(`/api/lists/${encodeURIComponent(id)}`),
+  company: (id) => get(`/api/companies/${encodeURIComponent(id)}`),
+  changes: (q = {}) => {
+    const p = new URLSearchParams()
+    if (q.major) p.set('major', '1')
+    if (q.list) p.set('list', q.list)
+    if (q.signal) p.set('signal', q.signal)
+    return get(`/api/changes?${p}`)
+  },
+  subscribe(onEvent) {
+    let es: EventSource | null = null
+    let retry = 0
+    let closed = false
+    const open = () => {
+      es = new EventSource(`/api/changes/events?uid=${encodeURIComponent(userId())}`)
+      es.onmessage = (m) => {
+        try {
+          onEvent(JSON.parse(m.data) as WatchEvent)
+        } catch {
+          // skip a malformed event
+        }
+      }
+      es.onerror = () => {
+        es?.close()
+        if (!closed) retry = window.setTimeout(open, 2000)
+      }
+    }
+    open()
+    return () => {
+      closed = true
+      clearTimeout(retry)
+      es?.close()
+    }
+  },
+  async getReceipt(eventId) {
+    const { status, data } = await post<Receipt>('/api/receipts', { eventId })
+    if (status === 402) return { error: 'no_credits' }
+    if (status === 404) return { error: 'no_snapshot', refunded: true }
+    return data
+  },
+  receipt: (id) => get(`/api/receipts/${encodeURIComponent(id)}`),
+  async addCompany(url) {
+    const { status, data } = await post<{ company: Company }>('/api/watchlist', { url })
+    if (status === 402) return { error: 'no_plan' }
+    return data
+  },
+  me: () => get('/api/me'),
+  async checkout(product) {
+    return (await post<{ checkoutUrl: string }>('/api/checkout', { product })).data
+  },
+  demoShop: () => get('/api/demo-shop'),
+  async setDemoPrice(plan, price) {
+    await post('/api/demo-shop/price', { plan, price })
+  },
+  async runDemoCheck() {
+    await post('/api/demo-shop/check', {})
+  },
+}
+
+export const watchApi: WatchApi = isMock ? mockApi : realApi

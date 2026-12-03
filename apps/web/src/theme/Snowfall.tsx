@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 
 // Light snowfall on one canvas. Off under reduced motion; paused while the tab is hidden.
-export function Snowfall({ density = 70 }: { density?: number }) {
+export function Snowfall({ density = 70, scale = 1 }: { density?: number; scale?: number }) {
   const ref = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
@@ -27,8 +27,8 @@ export function Snowfall({ density = 70 }: { density?: number }) {
     const flakes = Array.from({ length: density }, () => ({
       x: Math.random() * w,
       y: Math.random() * h,
-      r: 0.8 + Math.random() * 2.2,
-      vy: 0.25 + Math.random() * 0.7,
+      r: (0.8 + Math.random() * 2.2) * scale,
+      vy: (0.25 + Math.random() * 0.7) * Math.sqrt(scale),
       drift: Math.random() * Math.PI * 2,
     }))
 
@@ -64,7 +64,7 @@ export function Snowfall({ density = 70 }: { density?: number }) {
       window.removeEventListener('resize', resize)
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [density])
+  }, [density, scale])
 
   return <canvas ref={ref} className="snowfall" aria-hidden="true" />
 }

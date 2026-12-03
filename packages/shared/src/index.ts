@@ -107,3 +107,4 @@ export const PRODUCTS: Record<Product, { name: string; priceEur: number; credits
 //                                    Send an SSE comment (": ping") every ~15s so proxies keep idle streams open.
 // GET  /api/live/:room/recent        -> LiveEvent[] (last 10). Fallback the lens polls only if SSE fails on the glasses.
 // GET  /api/me also returns { liveCredits }
+export * from './watch'
