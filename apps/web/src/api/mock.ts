@@ -2,6 +2,7 @@ import type { Product, Scan, ScanEvent } from '@sgg/shared'
 import { PRODUCTS } from '@sgg/shared'
 import { demoScan } from './fixtures/demo-scan'
 import type { Api } from './client'
+import { mockSendTranscript, mockSubscribeLive } from './mockLive'
 
 const CREDITS_KEY = 'nn.mock.credits'
 
@@ -68,5 +69,14 @@ export const mockApi: Api = {
   async checkout(product: Product) {
     writeCredits(readCredits() + PRODUCTS[product].credits)
     return { checkoutUrl: `/success?mock=1&product=${product}` }
+  },
+  async startLive() {
+    return { room: 'demo' }
+  },
+  sendTranscript(_room, text) {
+    return mockSendTranscript(text)
+  },
+  subscribeLive(_room, onEvent) {
+    return mockSubscribeLive(onEvent)
   },
 }

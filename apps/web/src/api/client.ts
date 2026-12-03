@@ -1,4 +1,4 @@
-import type { Product, Scan, ScanEvent } from '@sgg/shared'
+import type { LiveEvent, Product, Scan, ScanEvent } from '@sgg/shared'
 import { mockApi } from './mock'
 
 export interface Api {
@@ -7,6 +7,9 @@ export interface Api {
   getScan(scanId: string): Promise<Scan>
   getMe(): Promise<{ credits: number }>
   checkout(product: Product): Promise<{ checkoutUrl: string }>
+  startLive(): Promise<{ room: string } | { error: 'no_credits' }>
+  sendTranscript(room: string, text: string): Promise<void>
+  subscribeLive(room: string, onEvent: (e: LiveEvent) => void): () => void
 }
 
 const USER_KEY = 'nn.userId'
@@ -27,6 +30,34 @@ function userId(): string {
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`)
   return res.json() as Promise<T>
+}
+
+function sse<E>(url: string, onEvent: (e: E) => void, onDrop: () => void): () => void {
+  let es: EventSource | null = null
+  let retry = 0
+  let closed = false
+  const open = () => {
+    es = new EventSource(url)
+    es.onmessage = (m) => {
+      try {
+        onEvent(JSON.parse(m.data) as E)
+      } catch {
+        // skip a malformed event
+      }
+    }
+    es.onerror = () => {
+      es?.close()
+      if (closed) return
+      onDrop()
+      retry = window.setTimeout(open, 2000)
+    }
+  }
+  open()
+  return () => {
+    closed = true
+    clearTimeout(retry)
+    es?.close()
+  }
 }
 
 const realApi: Api = {
@@ -66,6 +97,25 @@ const realApi: Api = {
         headers: { 'content-type': 'application/json', 'x-user-id': userId() },
         body: JSON.stringify({ product }),
       }),
+    )
+  },
+  async startLive() {
+    const res = await fetch('/api/live', { method: 'POST', headers: { 'x-user-id': userId() } })
+    if (res.status === 402) return { error: 'no_credits' }
+    return json(res)
+  },
+  async sendTranscript(room, text) {
+    const res = await fetch(`/api/live/${encodeURIComponent(room)}/transcript`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-user-id': userId() },
+      body: JSON.stringify({ text }),
+    })
+    if (!res.ok) throw new Error(`${res.status}`)
+  },
+  subscribeLive(room, onEvent) {
+    // Live keeps reconnecting: a meeting shouldn't end because the wifi blinked.
+    return sse<LiveEvent>(`/api/live/${encodeURIComponent(room)}/events`, onEvent, () =>
+      onEvent({ type: 'error', message: 'Reconnecting…' }),
     )
   },
 }
