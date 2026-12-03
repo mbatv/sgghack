@@ -102,7 +102,7 @@ const mockApi: WatchApi = {
   },
   async company(id) {
     const company = companies.get(id)
-    if (!company) throw new Error('not found')
+    if (!company) throw new WatchRequestError(404)
     return { company: withSettings(company), events: events.filter((e) => e.companyId === id).sort((a, b) => b.afterCapturedAt.localeCompare(a.afterCapturedAt)) }
   },
   async changes(q = {}) {
@@ -116,7 +116,7 @@ const mockApi: WatchApi = {
     return () => listeners.delete(onEvent)
   },
   async getReceipt(eventId) {
-    const credits = store('nn.watch.credits', 3)
+    const credits = store('nn.watch.credits', 1)
     if (credits <= 0) return { error: 'no_credits' }
     const e = events.find((x) => x.id === eventId)
     if (!e) return { error: 'no_snapshot', refunded: true }
@@ -186,10 +186,10 @@ const mockApi: WatchApi = {
     return { company }
   },
   async me() {
-    return { credits: store('nn.watch.credits', 3), watchlist: store('nn.watch.plan', false) }
+    return { credits: store('nn.watch.credits', 1), watchlist: store('nn.watch.plan', false) }
   },
   async checkout(product) {
-    if (product === 'receipts') save('nn.watch.credits', store('nn.watch.credits', 3) + 10)
+    if (product !== 'watchlist') save('nn.watch.credits', store('nn.watch.credits', 1) + (product === 'reports50' ? 50 : 10))
     else save('nn.watch.plan', true)
     return { checkoutUrl: `/success?mock=1&product=${product}` }
   },
@@ -228,9 +228,21 @@ const mockApi: WatchApi = {
 
 // ---------- real (Henry's backend: apps/watch) ----------
 
+export class WatchRequestError extends Error {
+  readonly status: number
+
+  constructor(status: number) {
+    super(`Watch request failed (${status})`)
+    this.status = status
+  }
+}
+
 async function get<T>(path: string): Promise<T> {
-  const res = await fetch(engineBase + path, { headers: { 'x-user-id': userId() } })
-  if (!res.ok) throw new Error(`${res.status}`)
+  const res = await fetch(engineBase + path, {
+    headers: { 'x-user-id': userId() },
+    signal: AbortSignal.timeout(15_000),
+  })
+  if (!res.ok) throw new WatchRequestError(res.status)
   return res.json() as Promise<T>
 }
 async function post<T>(path: string, body: unknown): Promise<{ status: number; data: T }> {
@@ -319,7 +331,9 @@ const realApi: WatchApi = {
     return { credits: m.receiptCredits, watchlist: m.watchlist }
   },
   async checkout(product) {
-    return (await post<{ checkoutUrl: string }>('/api/checkout', { product })).data
+    const { status, data } = await post<{ checkoutUrl: string }>('/api/checkout', { product: `v2_${product}` })
+    if (status !== 200 || !data?.checkoutUrl) throw new Error('Checkout is unavailable')
+    return data
   },
   demoShop: () => get('/api/demo-shop'),
   async setDemoPrice(plan, price) {

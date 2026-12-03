@@ -28,7 +28,7 @@ export function useReceiptFlow() {
       refreshWatchMe()
       navigate(`/receipt/${r.id}`)
     } catch {
-      setNote({ id: e.id, text: 'Couldn’t sign the receipt. Try again in a moment.' })
+      setNote({ id: e.id, text: 'Couldn’t sign the Change Report. Try again in a moment.' })
     } finally {
       setBusyId(null)
     }

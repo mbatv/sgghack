@@ -37,7 +37,7 @@ export function ReceiptPage() {
   if (missing) {
     return (
       <main className="scan wrap">
-        <p className="rows-empty">No receipt with this number.</p>
+        <p className="rows-empty">No Change Report with this number.</p>
         <Link className="btn" to="/watch">
           <ArrowLeft size={18} aria-hidden="true" /> Watchlist
         </Link>
@@ -63,10 +63,10 @@ export function ReceiptPage() {
         </span>
       </div>
 
-      <article className="receipt" aria-label={`Receipt ${r.id}`}>
+      <article className="receipt" aria-label={`Change Report ${r.id}`}>
         <header className="receipt-head">
           <p className="receipt-brand display">Elfred</p>
-          <p>Change receipt</p>
+          <p>Change Report</p>
           <p className="receipt-id num">{r.id}</p>
         </header>
 
@@ -135,7 +135,7 @@ export function ReceiptPage() {
         </dl>
 
         <footer className="receipt-foot">
-          <a href={safeHref(r.verifyUrl)}>Verify this receipt</a>
+          <a href={safeHref(r.verifyUrl)}>Verify this Change Report</a>
           <p>A record of what was captured and when. Not legal advice.</p>
         </footer>
       </article>

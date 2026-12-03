@@ -4,7 +4,8 @@ import { ArrowRight } from 'lucide-react'
 import { motion } from 'motion/react'
 import { api, engineBase, isMock } from '../api/client'
 import { useCredits } from '../credits'
-import { WATCH_PRODUCTS } from '@sgg/shared'
+import type { WatchProduct } from '@sgg/shared'
+import { watchApi } from '../watch/api'
 import { useCopy } from '../copy'
 import { useTheme } from '../theme/ThemeProvider'
 import { FooterForest } from '../theme/ChristmasDecor'
@@ -13,7 +14,7 @@ import { HistoryScrub } from '../components/HistoryScrub'
 import { AgentConsole } from '../components/AgentConsole'
 import { CheckProgress } from '../components/CheckProgress'
 import { scanSteps, WEBSITE_REPORT_STEPS } from '../api/checkSteps'
-import { PlanTiles } from '../components/PlanTiles'
+import '../components/PlanTiles.css'
 import './Home.css'
 
 const rise = {
@@ -59,6 +60,20 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
   const [error, setError] = useState<string | null>(null)
 
   const live = !!engineBase && !isMock
+  const [opening, setOpening] = useState<WatchProduct | null>(null)
+  const [checkoutError, setCheckoutError] = useState(false)
+  const purchase = async (product: WatchProduct) => {
+    setOpening(product)
+    setCheckoutError(false)
+    try {
+      const { checkoutUrl } = await watchApi.checkout(product)
+      location.assign(checkoutUrl)
+    } catch {
+      setOpening(null)
+      setCheckoutError(true)
+    }
+  }
+
   const site = live ? url.trim() : normaliseUrl(url)
   // The website is enough: without a deck Elfred checks the site's own claims and history.
   const ready = !!site && !busy
@@ -128,7 +143,7 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
                 <p className="field-hint">
                   {error ??
                     (!site
-                      ? 'Add the company’s website to start'
+                      ? live ? 'Enter a company name or website to start' : 'Add the company’s website to start'
                       : file ? 'Uses 1 report credit' : 'Website-only check · uses 1 report credit')}
                 </p>
               </div>
@@ -179,18 +194,33 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
 
       <section className="pricing wrap" id="pricing" aria-labelledby="pricing-title">
         <h2 id="pricing-title" className="section-title display">
-          Pay per report
+          Upcoming Watch plans and Change Reports
         </h2>
-        <PlanTiles />
-        <Link to="/watch" className="watch-band">
-          <span className="watch-band-title">Keep watching</span>
-          <span className="watch-band-text">
-            Add a company to your Watchlist after a report. Elfred re-checks its pricing, positioning and customers pages and
-            tells you when they change. {WATCH_PRODUCTS.watchlist.price}, up to 25 companies. Signed receipts{' '}
-            {WATCH_PRODUCTS.receipts.price} for {WATCH_PRODUCTS.receipts.note.split(' ')[0]}.
-          </span>
-          <ArrowRight size={20} aria-hidden="true" />
-        </Link>
+        <div className="plans watch-prices">
+          {([
+            [null, 'Free', '€0', 'Watch 3 pages. Includes 1 Change Report.'],
+            ['receipts', 'Change Report pack S', '€5', 'One-time purchase of 10 Change Reports.'],
+            ['reports50', 'Change Report pack L', '€20', 'One-time purchase of 50 Change Reports.'],
+            ['watchlist', 'Watch', '€9 / month', 'Watch 25 pages with change alerts and 10 Change Reports each month.'],
+            [null, 'Pro', '€49 / month', 'Planned. Monitor 100 pages with 100 Change Reports each month, team API access and timeline export.'],
+            [null, 'Nice badge', '€19 / month per site', 'Planned. A verified badge showing how long a site has gone without silent price changes.'],
+          ] as const).map(([product, name, price, description]) => (
+            <article key={name} className="plan">
+              <div className="plan-body">
+                <h3 className="plan-name">{name}</h3>
+                <p className="watch-tier-price num">{price.split(' / ')[0]}<small>{price.includes(' / ') ? 'per ' + price.split(' / ')[1] : name === 'Free' ? 'free tier' : 'one-time purchase'}</small></p>
+                <p className="plan-who">{description}</p>
+              </div>
+              {product && <button className="plan-buy" disabled={opening !== null} onClick={() => purchase(product)}>
+                {opening === product ? 'Opening checkout…' : product === 'watchlist' ? 'Subscribe' : 'Buy pack'}
+                <ArrowRight size={16} aria-hidden="true" />
+              </button>}
+            </article>
+          ))}
+        </div>
+        {checkoutError && <p role="alert">Checkout is unavailable for this plan. Please try again later.</p>}
+        <p>A Change Report shows the dated before-and-after evidence. If there’s no snapshot, the credit is refunded.</p>
+        <Link to="/watch" className="btn">Open Watchlist <ArrowRight size={18} aria-hidden="true" /></Link>
       </section>
 
       <footer className="footer wrap">

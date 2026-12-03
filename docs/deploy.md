@@ -24,10 +24,13 @@ folder must live on a persistent disk and be backed up.
 6. Put Caddy in front (`engine.<your-domain> { reverse_proxy localhost:5055 }`), open 80/443, and make the engine a
    systemd service with `WorkingDirectory=.../apps/watch` and `ExecStart=uv run non serve`.
 7. `uv run non doctor` (checks keys, spends nothing), then `uv run non setup-creem`. It creates the CREEM products
-   (including the €9 receipt pack) and the webhook `https://<engine-host>/api/engine/webhooks/creem`.
+   (Change Report pack S €5 for 10, pack L €20 for 50, Watch €9/month) and the webhook
+   `https://<engine-host>/api/engine/webhooks/creem`. Run it again after every price change: it only creates the
+   products whose current setting is missing and leaves older ones in place, so late checkouts still get fulfilled.
+   A re-run also registers a second webhook and stores its secret: delete the older endpoint in the dashboard.
 8. On Vercel: set `VITE_WATCH_API=https://<engine-host>`, remove `VITE_MOCK` (ignored once the engine is set), and
    redeploy (Vite reads these at build time).
-9. Test on the live site with card `4111 1111 1111 1111`: a single report, a receipt pack, the watchlist, and a
+9. Test on the live site with card `4111 1111 1111 1111`: a single report, Change Report pack S and L, the Watch plan, and a
    website-only check (it uses one report credit; a failed check gives the credit back).
 
 ## Engine environment (`apps/watch/.env`)
@@ -48,5 +51,5 @@ Never commit `.env`, and send keys to the person setting up the server privately
 ## What the user does in the CREEM dashboard (Test Mode on)
 
 - Nothing is required: `non setup-creem` creates the products and the webhook through the API.
-- Check afterwards under Products that the receipt pack is €9 and under Developers → Webhooks that the endpoint
-  points at the engine host.
+- Check afterwards under Products that pack S is €5, pack L is €20 and Watch is €9/month, and under
+  Developers → Webhooks that exactly one endpoint points at the engine host.

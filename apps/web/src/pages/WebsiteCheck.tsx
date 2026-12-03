@@ -114,6 +114,7 @@ function WebsiteCheckReport({ id }: { id: string }) {
           {live.map(page => (
             <article key={page.url}>
               <h3><a href={safeHref(page.url)}>{page.url}</a></h3>
+              {page.sourceUrl && <p>Read from <a href={safeHref(page.sourceUrl)}>{page.sourceUrl}</a></p>}
               {page.status === 'failed' && <p>Couldn’t read this page live.</p>}
               {page.status === 'partial' && <p>Some findings couldn’t be checked.</p>}
               {page.status === 'ok' && !page.quotes.length && <p>No findings could be verified from this page.</p>}
