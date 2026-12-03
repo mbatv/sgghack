@@ -43,7 +43,7 @@ if [ "$ENGINE" != "demo" ]; then
 fi
 
 echo "== 3. Build"
-npm install --no-audit --no-fund --prefer-offline >/dev/null 2>&1 && ok "dependencies" || bad "npm install"
+npm ci --no-audit --no-fund --prefer-offline >/dev/null 2>&1 && ok "dependencies" || bad "npm ci"
 npx -w web tsc -b --noEmit >/tmp/elfred-tsc.log 2>&1 && ok "type check" || { bad "type check"; tail -20 /tmp/elfred-tsc.log; }
 ENV=(VITE_MOCK=1 VITE_GLASSES_URL=$LENS)
 [ "$ENGINE" != "demo" ] && ENV+=(VITE_WATCH_API=$ENGINE)
