@@ -1,6 +1,7 @@
 .console {
   --mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace; /* taste-skill-ignore: tool calls and the trace are literal code */
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   border-radius: 8px;
   background: var(--surface);
   overflow: hidden;
@@ -344,6 +345,7 @@
 }
 
 .node-result {
+  min-width: 0;
   overflow: hidden;
   font-weight: 600;
   text-align: right;
@@ -471,6 +473,7 @@
   .console-graph {
     aspect-ratio: auto;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 4px;
     padding: 0 12px 12px;
   }
@@ -485,7 +488,12 @@
     position: static;
     width: auto;
     max-width: none;
+    min-width: 0;
     transform: none;
+  }
+
+  .node {
+    overflow: hidden;
   }
 
   .verdict-strip {

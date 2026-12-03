@@ -21,6 +21,20 @@
   gap: 12px;
 }
 
+.topbar-link {
+  padding: 8px 4px;
+  color: var(--muted);
+  font-size: var(--step-small);
+  font-weight: 600;
+  text-decoration: none;
+  transition: color 150ms ease;
+}
+
+.topbar-link:hover,
+.topbar-link.active {
+  color: var(--ink);
+}
+
 .credits {
   color: var(--muted);
   font-size: var(--step-small);
@@ -60,7 +74,8 @@
 }
 
 @media (max-width: 560px) {
-  .credits {
+  .credits,
+  .topbar-link {
     display: none;
   }
 }

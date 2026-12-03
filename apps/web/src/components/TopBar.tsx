@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom'
+import { Link, NavLink } from 'react-router-dom'
 import { Moon, Square, Sun, TreePine } from 'lucide-react'
 import { useTheme } from '../theme/ThemeProvider'
 import { useCredits } from '../credits'
@@ -16,6 +16,9 @@ export function TopBar({ onBuy }: { onBuy: () => void }) {
         {copy.brand}
       </Link>
       <div className="topbar-right">
+        <NavLink to="/live" className="topbar-link">
+          Live mode
+        </NavLink>
         <span className="credits num" aria-live="polite">
           {credits === null ? '…' : credits} {credits === 1 ? 'report' : 'reports'} left
         </span>
