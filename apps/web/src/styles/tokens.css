@@ -1,0 +1,107 @@
+/* Four skins: data-skin (xmas|plain) × data-theme (light|dark) on <html>.
+   Components use these tokens only. */
+
+:root {
+  --font-display: 'Unbounded', system-ui, sans-serif;
+  --font-text: 'Onest', system-ui, sans-serif;
+
+  --step-small: clamp(0.8125rem, 0.79rem + 0.1vw, 0.875rem);
+  --step-body: clamp(1rem, 0.96rem + 0.2vw, 1.125rem);
+  --step-lead: clamp(1.25rem, 1.1rem + 0.7vw, 1.625rem);
+  --step-head: clamp(2.25rem, 1.2rem + 4.6vw, 5.5rem);
+  --step-giant: clamp(4rem, 1rem + 13vw, 15rem);
+
+  --margin: clamp(16px, 3vw, 40px);
+  --gap: 4px;
+  --radius: 4px;
+  --row-h: 68px;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 150ms;
+  --dur: 280ms;
+}
+
+/* Christmas · dark — Aurora night (default) */
+:root,
+[data-skin='xmas'][data-theme='dark'] {
+  --bg: #07111f;
+  --surface: #0e1c2f;
+  --surface-2: #15263d;
+  --ink: #eaf2f8;
+  --muted: #9fb2c4;
+  --accent: #3ddc97;
+  --accent-ink: #062016;
+  --nice: #3ddc97;
+  --nice-ink: #062016;
+  --naughty: #ff4d5e;
+  --naughty-ink: #2a0508;
+  --check: #f2c14e;
+  --check-ink: #2a1f04;
+  --pending: #22364f;
+  --pending-ink: #9fb2c4;
+  --focus: #f2c14e;
+  color-scheme: dark;
+}
+
+/* Christmas · light — Polar day */
+[data-skin='xmas'][data-theme='light'] {
+  --bg: #f4f7fa;
+  --surface: #e4ecf3;
+  --surface-2: #d6e1eb;
+  --ink: #0b1b2b;
+  --muted: #4a5d70;
+  --accent: #0f8a5f;
+  --accent-ink: #ffffff;
+  --nice: #0f8a5f;
+  --nice-ink: #ffffff;
+  --naughty: #c8102e;
+  --naughty-ink: #ffffff;
+  --check: #e0a912;
+  --check-ink: #2a1f04;
+  --pending: #d6e1eb;
+  --pending-ink: #4a5d70;
+  --focus: #c8102e;
+  color-scheme: light;
+}
+
+/* Plain · light — VC paper */
+[data-skin='plain'][data-theme='light'] {
+  --bg: #f2f1ee;
+  --surface: #e6e4df;
+  --surface-2: #dad7d0;
+  --ink: #111111;
+  --muted: #55524d;
+  --accent: #111111;
+  --accent-ink: #f2f1ee;
+  --nice: #1f7a45;
+  --nice-ink: #ffffff;
+  --naughty: #c62a2f;
+  --naughty-ink: #ffffff;
+  --check: #e3b23c;
+  --check-ink: #1d1503;
+  --pending: #dad7d0;
+  --pending-ink: #55524d;
+  --focus: #1d5fbf;
+  color-scheme: light;
+}
+
+/* Plain · dark */
+[data-skin='plain'][data-theme='dark'] {
+  --bg: #0e0e0f;
+  --surface: #1a1a1c;
+  --surface-2: #242427;
+  --ink: #f2f1ee;
+  --muted: #a3a09a;
+  --accent: #f2f1ee;
+  --accent-ink: #0e0e0f;
+  --nice: #4cc38a;
+  --nice-ink: #04180d;
+  --naughty: #ff5a5f;
+  --naughty-ink: #2a0607;
+  --check: #e9b949;
+  --check-ink: #1d1503;
+  --pending: #242427;
+  --pending-ink: #a3a09a;
+  --focus: #6ea8ff;
+  color-scheme: dark;
+}

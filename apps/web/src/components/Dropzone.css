@@ -1,0 +1,57 @@
+.dropzone-wrap {
+  display: grid;
+  gap: 8px;
+}
+
+.dropzone {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  height: 76px;
+  padding: 0 20px;
+  border: 2px dashed transparent;
+  border-radius: var(--radius);
+  background: var(--surface);
+  text-align: left;
+  transition: background-color var(--dur-fast), border-color var(--dur-fast), transform var(--dur-fast) var(--ease-out);
+}
+
+.dropzone:hover {
+  background: var(--surface-2);
+}
+
+.dropzone.is-over {
+  border-color: var(--accent);
+  transform: scale(1.01);
+}
+
+.dropzone.has-file svg {
+  color: var(--accent);
+}
+
+.dropzone-text {
+  display: grid;
+  min-width: 0;
+}
+
+.dropzone-text strong {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dropzone-text span {
+  color: var(--muted);
+  font-size: var(--step-small);
+}
+
+.field-hint {
+  color: var(--muted);
+  font-size: var(--step-small);
+}
+
+.field-hint.is-error {
+  color: var(--naughty);
+}

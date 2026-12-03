@@ -1,0 +1,76 @@
+.home {
+  position: relative;
+  z-index: 1;
+}
+
+.hero {
+  display: grid;
+  gap: 36px;
+  padding-top: clamp(48px, 12svh, 140px);
+  padding-bottom: 120px;
+}
+
+.hero-title {
+  font-size: var(--step-head);
+  max-width: 14ch;
+}
+
+.hero-sub {
+  max-width: 46ch;
+  font-size: var(--step-lead);
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.scan-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
+  gap: var(--gap);
+  align-items: start;
+  margin-top: 16px;
+}
+
+.url-field {
+  display: grid;
+  gap: 8px;
+}
+
+.url-field input {
+  width: 100%;
+  height: 76px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: var(--step-lead);
+  transition: background-color var(--dur-fast);
+}
+
+.url-field input:hover {
+  background: var(--surface-2);
+}
+
+.url-field input::placeholder {
+  color: var(--muted);
+}
+
+.submit-col {
+  display: grid;
+  gap: 8px;
+}
+
+.scan-btn {
+  height: 76px;
+  padding: 0 32px;
+  font-size: var(--step-lead);
+}
+
+@media (max-width: 900px) {
+  .scan-form {
+    grid-template-columns: 1fr;
+  }
+
+  .scan-btn {
+    width: 100%;
+  }
+}

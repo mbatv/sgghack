@@ -1,21 +1,36 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { ThemeProvider, useTheme } from './theme/ThemeProvider'
+import { CreditsProvider } from './credits'
+import { Snowfall } from './theme/Snowfall'
+import { Aurora } from './theme/Aurora'
+import { TopBar } from './components/TopBar'
+import { Home } from './pages/Home'
 
-function App() {
-  const [health, setHealth] = useState('checking…')
-
-  useEffect(() => {
-    fetch('/api/health')
-      .then((r) => r.json())
-      .then((d) => setHealth(d.ok ? 'api ok' : 'api error'))
-      .catch(() => setHealth('api unreachable'))
-  }, [])
+function Shell() {
+  const { skin, theme } = useTheme()
+  const [, setPricingOpen] = useState(false)
 
   return (
-    <main style={{ fontFamily: 'system-ui', padding: 32 }}>
-      <h1>sgghack</h1>
-      <p>{health}</p>
-    </main>
+    <>
+      {skin === 'xmas' && theme === 'dark' && <Aurora />}
+      {skin === 'xmas' && <Snowfall key={theme} />}
+      <TopBar onBuy={() => setPricingOpen(true)} />
+      <Routes>
+        <Route path="/" element={<Home onNeedCredits={() => setPricingOpen(true)} />} />
+      </Routes>
+    </>
   )
 }
 
-export default App
+export default function App() {
+  return (
+    <ThemeProvider>
+      <CreditsProvider>
+        <BrowserRouter>
+          <Shell />
+        </BrowserRouter>
+      </CreditsProvider>
+    </ThemeProvider>
+  )
+}
