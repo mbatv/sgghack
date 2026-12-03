@@ -94,7 +94,7 @@
 }
 
 .coverage-text {
-  min-width: 7.2em;
+  min-width: 8.4em;
   text-align: right;
   color: var(--muted);
   font-size: var(--step-small);
