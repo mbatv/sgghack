@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
 import { motion } from 'motion/react'
 import { api } from '../api/client'
-import { watchApi, watchIsLive } from '../watch/api'
+import { watchIsLive } from '../watch/api'
 import { useCredits } from '../credits'
 import { WATCH_PRODUCTS } from '@sgg/shared'
 import { useCopy } from '../copy'
@@ -66,30 +66,13 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
     setBusy(true)
     setError(null)
     try {
-      // Website only, with the real engine connected: hand the site to the engine. It finds the site and LinkedIn,
-      // reads the Time Machine history, extracts pricing, customers, team and promises and judges them.
-      if (!file && watchIsLive) {
-        const added = await watchApi.addCompany(site)
-        if ('error' in added) {
-          try {
-            sessionStorage.setItem('nn.pendingAdd', site)
-          } catch {
-            // ignore
-          }
-          const { checkoutUrl } = await watchApi.checkout('watchlist')
-          location.assign(checkoutUrl)
-          return
-        }
-        navigate(`/watch/${added.company.id}`)
-        return
-      }
       const res = await api.startScan(file, site)
       if ('error' in res) {
         onNeedCredits()
         return
       }
       refresh()
-      navigate(`/scan/${res.scanId}`)
+      navigate(`/${!file && watchIsLive ? 'website-check' : 'scan'}/${res.scanId}`)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Couldn’t start the check. Try again in a moment.')
     } finally {
@@ -130,7 +113,7 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
                   aria-describedby="url-hint"
                 />
                 <p id="url-hint" className={`field-hint${url && !site ? ' is-error' : ''}`}>
-                  {url && !site ? 'Enter a company website.' : watchIsLive ? 'Attach a PDF to check the deck.' : 'Their website, for the history check'}
+                  {url && !site ? 'Enter a company website.' : watchIsLive ? 'Add a PDF to check its claims too.' : 'Their website, for the history check'}
                 </p>
               </div>
               <div className="submit-col">
@@ -141,11 +124,7 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
                   {error ??
                     (!site
                       ? 'Add the company’s website to start'
-                      : file
-                        ? 'Uses 1 report credit'
-                        : watchIsLive
-                          ? 'Live check of the site, its history and promises'
-                          : 'Website-only check · uses 1 report credit')}
+                      : file ? 'Uses 1 report credit' : 'One-off website check · uses 1 report credit')}
                 </p>
               </div>
             </motion.form>

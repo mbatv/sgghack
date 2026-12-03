@@ -32,6 +32,7 @@ from .contract import _view, contract_bp, track_company, uid
 from .db import now_iso
 from .runtime import rt
 from .textmatch import quote_on_page
+from .website_scan import check_website
 
 MAX_PDF = 23 * 1024 * 1024
 VERIFY_CONCURRENCY = 4
@@ -299,19 +300,29 @@ async def check_deck(scan_id: str, pdf: bytes, raw: str) -> dict:
 
 # ---- endpoints ------------------------------------------------------------------------------------------
 
+async def run_website_scan(scan_id: str, raw: str, host: str | None) -> None:
+    try:
+        async with asyncio.timeout(SCAN_TIMEOUT):
+            await check_website(raw, host, lambda event: emit(scan_id, event))
+        finish_scan(scan_id, {"type": "website_complete"})
+    except Exception:
+        logger.exception(f"website scan {scan_id} failed")
+        finish_scan(scan_id, {}, error="The website check could not be completed. Try again in a moment.")
+
+
 @contract_bp.post("/api/scans")
 def start_scan():
     request.max_content_length = MAX_PDF + 128 * 1024
     deck = request.files.get("deck")
     url = (request.form.get("url") or "").strip()
-    if deck is None or not url:
-        return jsonify({"error": "bad_request", "message": "send a PDF as 'deck' and the company URL as 'url'"}), 400
+    if not url:
+        return jsonify({"error": "bad_request", "message": "Give a company name or website."}), 400
     try:
-        company_input(url)
+        url, host = company_input(url)
     except ValueError as exc:
         return jsonify({"error": "bad_request", "message": str(exc)}), 400
-    pdf = deck.read(MAX_PDF + 1)
-    if len(pdf) > MAX_PDF or not pdf.startswith(b"%PDF-"):
+    pdf = deck.read(MAX_PDF + 1) if deck is not None else None
+    if pdf is not None and (len(pdf) > MAX_PDF or not pdf.startswith(b"%PDF-")):
         return jsonify({"error": "bad_request", "message": "the deck must be a PDF up to 23 MB"}), 400
     u = uid()
     with rt().db.tx() as conn:
@@ -319,10 +330,10 @@ def start_scan():
             return jsonify({"error": "busy", "message": "All scan slots are busy. Try again shortly."}), 429
         if conn.execute("UPDATE web_users SET credits = credits - 1 WHERE uid = ? AND credits > 0", (u,)).rowcount == 0:
             return jsonify({"error": "no_credits"}), 402
-        scan_id = "s_" + secrets.token_hex(16)
+        scan_id = ("s_" if pdf is not None else "w_") + secrets.token_hex(16)
         conn.execute("INSERT INTO scans (id, uid, url, created_at) VALUES (?, ?, ?, ?)", (scan_id, u, url, now_iso()))
     try:
-        rt().submit(run_scan(scan_id, pdf, url))
+        rt().submit(run_scan(scan_id, pdf, url) if pdf is not None else run_website_scan(scan_id, url, host))
     except Exception:
         finish_scan(scan_id, {}, error="The check could not be started.")
         return jsonify({"error": "unavailable", "message": "The check could not be started. Your credit was refunded."}), 503
@@ -365,11 +376,19 @@ def get_scan(scan_id):
     if row is None:
         return jsonify({"error": "not_found"}), 404
     scan = {"id": scan_id, "company": "", "url": row["url"], "status": "running", "claims": [], "history": []}
+    if scan_id.startswith("w_"):
+        scan["website"] = {"live": [], "history": []}
     claims: dict[str, dict] = {}
     for e in json.loads(row["events"]):
         t = e["type"]
         if t == "meta":
             scan["company"], scan["url"] = e["company"], e["url"]
+        elif t == "website_meta":
+            scan["url"] = e["url"]
+        elif t == "website_live":
+            scan["website"]["live"].append(e)
+        elif t == "website_history":
+            scan["website"]["history"].append(e)
         elif t == "claim":
             claims[e["claim"]["id"]] = e["claim"]
         elif t == "history":
