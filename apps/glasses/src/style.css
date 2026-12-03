@@ -1,19 +1,21 @@
-/* 600×600 lens. Black = see-through, so all colour is on the type. */
+/* 600×600 additive lens: black is see-through, so colour lives on bright type only.
+   Meta: body text ≥ 16px, primary content 20–24px+; dark saturated colours barely render. */
 :root {
-  --ink: #f4f8fb;
-  --muted: #9fb2c4;
-  --nice: #3ddc97;
-  --naughty: #ff5a6a;
-  --check: #f2c14e;
-  --pending: #9fb2c4;
+  --ink: #ffffff;
+  --muted: #c3d0dc;
+  --nice: #4dfab0;
+  --naughty: #ff5c6c;
+  --check: #ffd25e;
+  --pending: #c3d0dc;
   --display: 'Unbounded', system-ui, sans-serif;
   --text: 'Onest', system-ui, sans-serif;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 [data-skin='plain'] {
-  --nice: #5fd49a;
+  --nice: #6ef0b4;
   --naughty: #ff6b6b;
-  --check: #f0c75e;
+  --check: #ffd56b;
 }
 
 * {
@@ -21,12 +23,7 @@
   margin: 0;
 }
 
-html,
 body {
-  width: 600px;
-  height: 600px;
-  overflow: hidden;
-  background: #000;
   color: var(--ink);
   font-family: var(--text);
   -webkit-font-smoothing: antialiased;
@@ -37,9 +34,11 @@ body {
   flex-direction: column;
   width: 600px;
   height: 600px;
-  padding: 36px 40px 32px;
+  padding: 40px 44px 36px;
+  outline: none;
 }
 
+/* Header */
 .head {
   display: flex;
   align-items: center;
@@ -54,7 +53,7 @@ body {
   letter-spacing: -0.02em;
 }
 
-.status {
+.conn {
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -68,22 +67,29 @@ body {
   background: var(--muted);
 }
 
-.is-live .dot {
+.conn-live .dot {
   background: var(--naughty);
   animation: pulse 1.2s ease-in-out infinite;
 }
 
-.is-off .dot {
+.conn-connecting .dot,
+.conn-retrying .dot {
+  background: var(--check);
+  animation: pulse 0.6s ease-in-out infinite;
+}
+
+.conn-offline .dot {
   background: transparent;
   box-shadow: inset 0 0 0 2px var(--muted);
 }
 
 @keyframes pulse {
   50% {
-    opacity: 0.3;
+    opacity: 0.25;
   }
 }
 
+/* Card */
 .card,
 .empty {
   flex: 1;
@@ -94,28 +100,61 @@ body {
 }
 
 .card.is-fresh {
-  animation: enter 280ms cubic-bezier(0.23, 1, 0.32, 1);
+  animation: enter 300ms var(--ease-out);
 }
 
 @keyframes enter {
   from {
     opacity: 0;
-    transform: translateY(14px);
+    transform: translateY(16px);
   }
 }
 
 .label {
+  display: flex;
+  align-items: center;
+  gap: 16px;
   font-family: var(--display);
   font-weight: 800;
-  font-size: 50px;
+  font-size: 56px;
   line-height: 1;
   letter-spacing: -0.03em;
   text-transform: uppercase;
 }
 
+.label.is-long {
+  font-size: 42px;
+}
+
+.label-mark {
+  flex: none;
+  width: 14px;
+  height: 46px;
+  border-radius: 3px;
+  background: currentColor;
+}
+
+.card.is-fresh .label-mark {
+  animation: mark 900ms var(--ease-out);
+}
+
+@keyframes mark {
+  0% {
+    transform: scaleY(0.2);
+  }
+  40% {
+    transform: scaleY(1.15);
+  }
+}
+
 .card-pending .label {
   color: var(--pending);
-  font-size: 36px;
+  font-size: 40px;
+}
+
+.card-pending .label-mark {
+  height: 34px;
+  animation: pulse 0.9s ease-in-out infinite;
 }
 
 .card-supported .label {
@@ -141,15 +180,20 @@ body {
   line-height: 1.35;
 }
 
+.evidence-pending {
+  color: var(--muted);
+}
+
 .source {
   color: var(--muted);
   font-size: 20px;
 }
 
+/* Empty */
 .empty-title {
   font-family: var(--display);
   font-weight: 800;
-  font-size: 44px;
+  font-size: 48px;
   text-transform: uppercase;
 }
 
@@ -159,15 +203,33 @@ body {
   line-height: 1.35;
 }
 
-.pager {
+/* Footer */
+.foot {
+  display: flex;
+  justify-content: space-between;
+  min-height: 26px;
   color: var(--muted);
   font-size: 20px;
-  text-align: right;
+}
+
+.tally b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.tally b.tally-flags {
+  color: var(--naughty);
+}
+
+.pos.is-back {
+  color: var(--check);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .card.is-fresh,
-  .is-live .dot {
-    animation: none;
+  .card.is-fresh .label-mark,
+  .card-pending .label-mark,
+  .dot {
+    animation: none !important;
   }
 }

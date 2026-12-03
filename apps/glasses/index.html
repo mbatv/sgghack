@@ -2,15 +2,23 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=600, height=600, initial-scale=1" />
+    <meta name="viewport" content="width=600, height=600, initial-scale=1.0, user-scalable=no" />
+    <meta name="mrbd-web-app-capable" content="yes" />
+    <meta name="application-name" content="Elfred Live" />
+    <meta name="description" content="Live due-diligence verdicts in your lens while a founder pitches." />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Elfred Live</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@800&family=Onest:wght@400;600&display=swap" rel="stylesheet" />
+    <!-- Meta: touch-action must be in the initial stylesheet on <body>; it can't be added later. -->
+    <style>
+      html, body { width: 600px; height: 600px; margin: 0; overflow: hidden; background: #000; }
+      body { touch-action: none; }
+    </style>
   </head>
   <body>
-    <main id="lens" aria-live="polite"></main>
+    <main id="lens" tabindex="-1" aria-live="polite"></main>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
