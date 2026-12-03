@@ -100,7 +100,9 @@ button {
 }
 
 .btn:disabled {
-  opacity: 0.4;
+  background: var(--surface-2);
+  color: var(--muted);
+  opacity: 1;
   cursor: not-allowed;
   transform: none;
 }
