@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
 import { motion } from 'motion/react'
 import { api } from '../api/client'
 import { useCredits } from '../credits'
+import { WATCH_PRODUCTS } from '@sgg/shared'
 import { useCopy } from '../copy'
 import { Dropzone } from '../components/Dropzone'
 import { HistoryScrub } from '../components/HistoryScrub'
@@ -165,6 +166,15 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
           Pay per report
         </h2>
         <PlanTiles />
+        <Link to="/watch" className="watch-band">
+          <span className="watch-band-title">Keep watching</span>
+          <span className="watch-band-text">
+            Add a company to your Watchlist after a report. Elfred re-checks its pricing, positioning and customers pages and
+            tells you when they change. {WATCH_PRODUCTS.watchlist.price}, up to 25 companies. Signed receipts{' '}
+            {WATCH_PRODUCTS.receipts.price} for {WATCH_PRODUCTS.receipts.note.split(' ')[0]}.
+          </span>
+          <ArrowRight size={20} aria-hidden="true" />
+        </Link>
       </section>
 
       <footer className="footer wrap">

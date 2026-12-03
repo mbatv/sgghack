@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { motion } from 'motion/react'
 import { ArrowRight } from 'lucide-react'
 import { useCredits } from '../credits'
+import { watchApi } from '../watch/api'
+import { refreshWatchMe } from '../watch/useWatchMe'
 import './Success.css'
 
 const EASE = [0.23, 1, 0.32, 1] as const
@@ -19,7 +21,91 @@ function creditsBefore(): number | null {
 }
 
 // CREEM redirects here after payment. The webhook adds credits a moment later, so poll until they show up.
+// Watchlist and receipt-pack purchases: wait for the plan or the credits to show, then send the user on.
+function WatchSuccess({ product }: { product: 'watchlist' | 'receipts' }) {
+  const [ready, setReady] = useState<{ credits: number; watchlist: boolean } | null>(null)
+  const [added, setAdded] = useState<{ id: string; name: string } | null>(null)
+  const [slow, setSlow] = useState(false)
+
+  useEffect(() => {
+    const started = Date.now()
+    let timer = 0
+    let stopped = false
+    const tick = async () => {
+      try {
+        const me = await watchApi.me()
+        if (stopped) return
+        if (product === 'watchlist' ? me.watchlist : me.credits > 0) {
+          // finish the Watch that sent the user to checkout
+          let pending: string | null = null
+          try {
+            pending = sessionStorage.getItem('nn.pendingWatch')
+            sessionStorage.removeItem('nn.pendingWatch')
+          } catch {
+            // ignore
+          }
+          if (product === 'watchlist' && pending) {
+            const r = await watchApi.watchFromScan(pending).catch(() => null)
+            if (r && !('error' in r)) setAdded({ id: r.company.id, name: r.company.name })
+          }
+          setReady(me)
+          refreshWatchMe()
+          return
+        }
+      } catch {
+        // try again below
+      }
+      if (Date.now() - started > GIVE_UP_MS) return setSlow(true)
+      timer = window.setTimeout(tick, POLL_MS)
+    }
+    tick()
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+    }
+  }, [product])
+
+  return (
+    <main className="success wrap">
+      {ready === null ? (
+        <section className="success-body" aria-live="polite">
+          <h1 className="display">Confirming payment</h1>
+          <p>{slow ? 'Payment received. It can take a minute to show; refresh this page shortly.' : 'This takes a few seconds.'}</p>
+        </section>
+      ) : (
+        <motion.section
+          className="success-body"
+          aria-live="polite"
+          initial={{ opacity: 0, y: 16, filter: 'blur(6px)' }}
+          animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+          transition={{ duration: 0.45, ease: EASE }}
+        >
+          <h1 className="display">{product === 'watchlist' ? 'Watchlist active' : 'Receipts added'}</h1>
+          <p className="success-count">
+            {product === 'watchlist' ? (
+              added ? `${added.name} is on your watchlist. Elfred tells you when it changes.` : 'Watch up to 25 companies. Elfred tells you when they change.'
+            ) : (
+              <>
+                <span className="num">{ready.credits}</span> receipt credits ready.
+              </>
+            )}
+          </p>
+          <Link className="btn" to={added ? `/watch/${added.id}` : '/watch'}>
+            {added ? `Open ${added.name}` : 'Open the watchlist'} <ArrowRight size={18} aria-hidden="true" />
+          </Link>
+        </motion.section>
+      )}
+    </main>
+  )
+}
+
 export function Success() {
+  const product = new URLSearchParams(location.search).get('product')
+  if (product === 'watchlist' || product === 'receipts') return <WatchSuccess product={product} />
+  return <ReportSuccess />
+}
+
+function ReportSuccess() {
   const { refresh } = useCredits()
   const [credits, setCredits] = useState<number | null>(null)
   const isLive = new URLSearchParams(location.search).get('product') === 'live'

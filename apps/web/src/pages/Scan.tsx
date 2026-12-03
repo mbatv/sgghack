@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Check, Link2 } from 'lucide-react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { ArrowLeft, Check, Eye, Link2 } from 'lucide-react'
 import type { ClaimStatus } from '@sgg/shared'
 import { useScan } from '../api/useScan'
 import { useCopy } from '../copy'
@@ -9,6 +9,7 @@ import { ClaimRow } from '../components/ClaimRow'
 import { VerdictPanel } from '../components/VerdictPanel'
 import { HistoryPanel } from '../components/HistoryPanel'
 import { Comparables } from '../components/Comparables'
+import { watchApi } from '../watch/api'
 import './Scan.css'
 import { safeHref } from '../safeHref'
 
@@ -21,6 +22,30 @@ export function Scan() {
   const [filter, setFilter] = useState<Filter>('all')
   const [openId, setOpenId] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const navigate = useNavigate()
+  const [watching, setWatching] = useState(false)
+
+  // Keep watching the company behind this deck: its site is re-checked and the deck's claims re-flagged on change.
+  const watch = async () => {
+    setWatching(true)
+    try {
+      const r = await watchApi.watchFromScan(id)
+      if ('error' in r) {
+        // remembered so the success page can finish adding this company after payment
+        try {
+          sessionStorage.setItem('nn.pendingWatch', id)
+        } catch {
+          // ignore
+        }
+        const { checkoutUrl } = await watchApi.checkout('watchlist')
+        location.assign(checkoutUrl)
+        return
+      }
+      navigate(`/watch/${r.company.id}`)
+    } finally {
+      setWatching(false)
+    }
+  }
 
   const visible = useMemo(
     () => (filter === 'all' ? scan.claims : scan.claims.filter((c) => c.status === filter)),
@@ -72,6 +97,10 @@ export function Scan() {
         </div>
         <div className="scan-actions">
           <StageLine stage={scan.stage} done={scan.status === 'done'} />
+          <button className="btn btn-small" onClick={watch} disabled={scan.status !== 'done' || watching}>
+            <Eye size={16} aria-hidden="true" />
+            {watching ? 'Adding…' : `Watch ${scan.company ?? 'company'}`}
+          </button>
           <button className="btn btn-quiet btn-small" onClick={share} disabled={scan.status !== 'done'}>
             {copied ? <Check size={16} aria-hidden="true" /> : <Link2 size={16} aria-hidden="true" />}
             {copied ? 'Link copied' : 'Share report'}

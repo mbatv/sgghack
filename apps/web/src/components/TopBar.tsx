@@ -16,6 +16,9 @@ export function TopBar({ onBuy }: { onBuy: () => void }) {
         {copy.brand}
       </Link>
       <div className="topbar-right">
+        <NavLink to="/watch" className="topbar-link">
+          Watchlist
+        </NavLink>
         <NavLink to="/live" className="topbar-link">
           Live mode
         </NavLink>
