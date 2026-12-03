@@ -1,0 +1,242 @@
+"""Putting a company on the list, keeping it watched, and "Check now".
+
+A company is a changedetection.io tag with up to three watches (pricing, homepage, customers), all read through
+the Keenable fetcher. On creation each watch is paused, its Time Machine history is written into the watch's
+own history oldest first (so changedetection.io's diff pages show the past too), then it is unpaused for live
+checks. A Keenable page Monitor per page triggers a recheck when Keenable sees a meaningful change.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import re
+from datetime import datetime
+
+from loguru import logger
+
+from .db import now_iso
+from .pipeline import analyse_page, backfill_page
+from .runtime import rt
+
+WATCH_FOR = {
+    "pricing": "plan names, prices, free tiers and plans added or removed",
+    "homepage": "the main headline and what the company says it does",
+    "customers": "customer and partner names added or removed",
+    "linkedin": "employee count, and announcements of launches or plans",
+    "news": "new announcements, launches, and dated plans or promises",
+}
+
+
+def slug(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:40] or "company"
+
+
+def queue_recheck(watch_uuid: str) -> None:
+    from changedetectionio import queuedWatchMetaData, worker_pool
+    from changedetectionio.flask_app import update_q
+
+    worker_pool.queue_item_async_safe(update_q, queuedWatchMetaData.PrioritizedItem(priority=1, item={"uuid": watch_uuid}))
+
+
+async def discover(name: str):
+    from .discovery import Discoverer, claude_chooser
+
+    r = rt()
+    return await Discoverer(r.keenable, r.tm, chooser=claude_chooser, since=r.s.backfill_from).discover(name)
+
+
+def add_company_by_name(name: str) -> tuple[str, dict]:
+    """Finds the company's website, pages and LinkedIn from its name, then adds it like any other."""
+    import json as _json
+
+    r = rt()
+    if r.db.one("SELECT 1 FROM companies WHERE id = ?", (slug(name),)):
+        raise ValueError(f"{name} is already on the list")
+    found = r.run(discover(name), timeout=240)
+    if not found.domain:
+        raise ValueError(f"Could not find a website for {name!r}: " + "; ".join(found.notes or ["no results"]))
+    cid = add_company(name, found.pages, domain=found.domain, discovery=_json.dumps(found.as_dict()))
+    return cid, found.as_dict()
+
+
+def add_company(name: str, urls: dict[str, str], *, is_test: bool = False, domain: str | None = None,
+                discovery: str | None = None, company_id: str | None = None) -> str:
+    """Creates the company and its watches (paused) and starts the backfill in the background."""
+    r = rt()
+    ds = r.datastore
+    company_id = company_id or slug(name)
+    if r.db.one("SELECT 1 FROM companies WHERE id = ?", (company_id,)):
+        raise ValueError(f"{name} is already on the list")
+    tag_uuid = ds.add_tag(f"🎅 {name}")
+    r.db.run("INSERT INTO companies (id, name, tag_uuid, is_test, created_at, domain, discovery_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
+             (company_id, name, tag_uuid, int(is_test), now_iso(), domain, discovery))
+    for kind, url in urls.items():
+        url = (url or "").strip()
+        if not url or kind not in WATCH_FOR:
+            continue
+        if not url.startswith(("http://", "https://")):
+            raise ValueError(f"{kind} URL must start with http(s)://")
+        watch_uuid = ds.add_watch(url=url, tag_uuids=[tag_uuid], extras={
+            "fetch_backend": "html_keenable",
+            "paused": True,
+            "title": f"{name} · {kind}",
+            "time_between_check": {"weeks": None, "days": None, "hours": 6, "minutes": None, "seconds": None},
+            "time_between_check_use_default": False,
+        })
+        r.db.run("INSERT INTO pages (company_id, kind, url, watch_uuid) VALUES (?, ?, ?, ?)", (company_id, kind, url, watch_uuid))
+    r.submit(onboard(company_id))
+    return company_id
+
+
+async def onboard(company_id: str) -> None:
+    r = rt()
+    pages = r.db.all("SELECT * FROM pages WHERE company_id = ?", (company_id,))
+
+    async def one(p):
+        try:
+            await backfill_page(r.db, r.tm, p["id"], r.s.backfill_from)
+            seed_watch_history(p["watch_uuid"], p["url"])
+        except Exception:
+            logger.exception(f"backfill failed for {p['url']}")
+        watch = r.datastore.data["watching"].get(p["watch_uuid"])
+        if watch is not None:
+            watch.unpause()
+            watch.commit()
+            queue_recheck(p["watch_uuid"])
+        await ensure_monitor(p["id"])
+
+    await asyncio.gather(*(one(p) for p in pages))
+    await asyncio.gather(*(analyse_page(r.db, r.extractor, p["id"]) for p in pages), return_exceptions=True)
+    await refresh_promises(company_id)
+    refresh_status(company_id)
+
+
+async def refresh_promises(company_id: str) -> None:
+    from . import promises
+    from .elfred import make_client
+
+    r = rt()
+    try:
+        await promises.find_past_statements(r.db, r.tm, company_id, since=r.s.backfill_from[:10])
+        await promises.collect(r.db, r.extractor, company_id)
+        await promises.check(r.db, make_client(max_retries=3), r.s.anthropic_model, r.keenable, company_id)
+    except Exception:
+        logger.exception(f"promises for {company_id}")
+
+
+def seed_watch_history(watch_uuid: str, url: str) -> int:
+    """Writes Time Machine snapshots into the watch's history, oldest first, only into an empty history."""
+    r = rt()
+    watch = r.datastore.data["watching"].get(watch_uuid)
+    if watch is None or watch.history_n:
+        return 0
+    n = 0
+    for s in r.db.all("SELECT acquired_at, content FROM snapshots WHERE url = ? AND source = 'time_machine' AND status = 'ok' "
+                      "ORDER BY acquired_at", (url,)):
+        ts = int(datetime.fromisoformat(s["acquired_at"].replace("Z", "+00:00")).timestamp())
+        watch.save_history_blob(s["content"], str(ts), hashlib.md5(s["content"].encode()).hexdigest())
+        n += 1
+    watch.commit()
+    return n
+
+
+async def ensure_monitor(page_id: int) -> None:
+    """One Keenable page Monitor per page. With a public https URL it calls our webhook; the poller covers the rest."""
+    r = rt()
+    p = r.db.one("SELECT * FROM pages WHERE id = ?", (page_id,))
+    if p["monitor_id"]:
+        return
+    webhook = None
+    if r.s.public_base_url.startswith("https://"):
+        webhook = {"url": f"{r.s.public_base_url}/non/webhooks/keenable",
+                   "events": ["monitor.page.changed", "monitor.run.failed", "monitor.disabled"]}
+    try:
+        monitor = await r.keenable.monitors.create(
+            type="page", name=f"non {p['company_id']} {p['kind']}",
+            page={"url": p["url"], "watch_for": WATCH_FOR[p["kind"]], "sensitivity": "meaningful"},
+            schedule={"type": "interval", "value": "1h"},
+            webhook=webhook, metadata={"page_id": str(page_id), "app": "naughty-or-nice"},
+            idempotency_key=f"non-page-{page_id}",
+        )
+    except Exception:
+        logger.exception(f"could not create a Keenable monitor for {p['url']}")
+        return
+    secret = (monitor.webhook or {}).get("secret") if isinstance(monitor.webhook, dict) else getattr(monitor.webhook, "secret", None)
+    r.db.run("UPDATE pages SET monitor_id = ?, monitor_secret = ? WHERE id = ?", (monitor.id, secret, page_id))
+
+
+CHECK_COOLDOWN_SECONDS = 30
+_last_check: dict[str, float] = {}
+
+
+class TooSoon(Exception):
+    def __init__(self, wait: int):
+        super().__init__(f"checked moments ago; try again in {wait}s")
+        self.wait = wait
+
+
+async def check_now(company_id: str) -> int:
+    """Reads every page of the company live, now, and re-runs Elfred once the checks land.
+    At most once per company every 30 seconds: each check is a paid Keenable read."""
+    import time
+
+    r = rt()
+    now = time.monotonic()
+    last = _last_check.get(company_id)
+    if last is not None and now - last < CHECK_COOLDOWN_SECONDS:
+        raise TooSoon(int(CHECK_COOLDOWN_SECONDS - (now - last)) + 1)
+    _last_check[company_id] = now
+    pages = r.db.all("SELECT * FROM pages WHERE company_id = ?", (company_id,))
+    for p in pages:
+        r.force_store.add(p["watch_uuid"])
+        queue_recheck(p["watch_uuid"])
+        if p["monitor_id"]:
+            try:
+                await r.keenable.monitors.trigger(p["monitor_id"])
+            except Exception as exc:  # a run already in progress is fine
+                logger.info(f"monitor trigger {p['monitor_id']}: {exc}")
+    return len(pages)
+
+
+async def on_monitor_change(page_id: int) -> None:
+    p = rt().db.one("SELECT watch_uuid FROM pages WHERE id = ?", (page_id,))
+    if p:
+        rt().force_store.add(p["watch_uuid"])
+        queue_recheck(p["watch_uuid"])
+
+
+async def poll_monitors() -> int:
+    """Without a public webhook URL: read each monitor's newest runs and recheck pages whose run notified a change."""
+    r = rt()
+    n = 0
+    for p in r.db.all("SELECT * FROM pages WHERE monitor_id IS NOT NULL"):
+        try:
+            runs = await r.keenable.monitors.runs(p["monitor_id"], limit=5)
+        except Exception as exc:
+            logger.info(f"poll {p['monitor_id']}: {exc}")
+            continue
+        items = list(getattr(runs, "data", None) or [])
+        newest_seen = p["last_run_seen"] or ""
+        fresh = [run for run in items if run.status == "completed" and (run.ended_at or "") > newest_seen]
+        if any(run.changes and run.changes.notified for run in fresh):
+            await on_monitor_change(p["id"])
+            n += 1
+        if fresh:
+            r.db.run("UPDATE pages SET last_run_seen = ? WHERE id = ?", (max(run.ended_at or "" for run in fresh), p["id"]))
+    return n
+
+
+def refresh_status(company_id: str) -> None:
+    from .pipeline import company_view
+
+    r = rt()
+    try:
+        v = company_view(r.db, company_id, history_start=r.s.backfill_from, window_days=r.s.naughty_window_days,
+                         min_coverage=r.s.min_coverage)
+    except KeyError:
+        return
+    label = {"naughty": "🎅 Naughty", "nice": "🎅 Nice", "check_twice": "🎅 Check it Twice"}[v["verdict"]["status"]]
+    for p in v["pages"]:
+        if p["watch_uuid"]:
+            r.status_cache[p["watch_uuid"]] = f"{label} · {v['verdict']['reason'][:80]}"

@@ -5,3 +5,12 @@ dist
 .DS_Store
 *.log
 elfred.db*
+.venv/
+__pycache__/
+*.pyc
+.hypothesis/
+.pytest_cache/
+apps/watch/data/
+apps/watch/eval/hillclimb/**/traces/
+apps/watch/eval/hillclimb/**/report.html
+apps/watch/eval/hillclimb/**/trajectory/

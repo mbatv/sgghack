@@ -74,8 +74,9 @@ export function WatchCompany() {
   const months = company.coverage.months.slice(-settings.range)
   const coverage = { requested: months.length, captured: months.filter((m) => m.captured).length, months }
   const cutoff = months[0]?.month ?? '0000-00'
+  // Promises are a track record: a missed deadline from two years ago still matters, so they ignore the look-back.
   const shown = events.filter(
-    (e) => e.afterCapturedAt.slice(0, 7) >= cutoff && (settings.granularity !== 'major' || e.major),
+    (e) => (e.signal === 'promises' || e.afterCapturedAt.slice(0, 7) >= cutoff) && (settings.granularity !== 'major' || e.major),
   )
   const hidden = events.length - shown.length
 

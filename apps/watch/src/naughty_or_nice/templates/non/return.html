@@ -1,0 +1,8 @@
+{% extends "non/base.html" %}
+{% block body %}
+<div class="card"><h2 style="margin-top:0">Thank you</h2>
+{% if granted.kind == 'receipts' %}<p>Your receipts are on your account{% if balance is not none %}: <strong>{{ balance }}</strong> left{% endif %}.</p>{% else %}<p>Your watchlist is active.</p>{% endif %}
+{% if key %}<p><strong>Your API key</strong>, shown once. Copy it now:</p><pre class="mono">{{ key }}</pre>
+<p class="small muted">Use it as <span class="mono">Authorization: Bearer &lt;key&gt;</span>. See <a href="{{ url_for('naughty_or_nice.docs') }}">the API</a>.</p>
+{% else %}<p class="small muted">This purchase was added to your existing key.</p>{% endif %}</div>
+{% endblock %}

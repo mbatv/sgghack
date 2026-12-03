@@ -1,0 +1,50 @@
+{% extends "non/base.html" %}
+{% block title %}{{ v.company.name }} · Naughty or Nice{% endblock %}
+{% block body %}{% set vd = v.verdict %}
+<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap">
+<div><h2 style="margin:0 0 6px">{{ v.company.name }} <span class="badge {{ vd.status }}" id="status-badge">{{ {'naughty':'Naughty','nice':'Nice','check_twice':'Check it Twice'}[vd.status] }}</span></h2>
+<p class="muted" style="margin:0" id="status-reason">{{ vd.reason }}</p></div>
+<form method="post" action="{{ url_for('naughty_or_nice.check_now', company_id=v.company.id) }}"><button type="submit">Check now</button></form>
+</div>
+<p class="small muted" id="checking" {% if not request.args.get('checking') %}hidden{% endif %}>Checking live through Keenable… this page updates by itself.</p>
+
+<h3>Pages watched</h3>
+<table><thead><tr><th>Page</th><th>Snapshots</th><th>Months covered</th><th></th></tr></thead><tbody>
+{% for p in v.pages %}<tr><td><strong>{{ p.kind }}</strong><br><a class="small mono" href="{{ p.url }}" rel="noopener nofollow">{{ p.url }}</a></td>
+<td>{{ p.snapshots }}</td><td class="small"><span class="meter"><span style="width:{{ (100*p.covered/(p.wanted or 1))|round|int }}%"></span></span>{{ p.covered }} of {{ p.wanted }}</td>
+<td class="small">{% if p.watch_uuid %}<a href="/diff/{{ p.watch_uuid }}">diffs</a>{% endif %}</td></tr>{% endfor %}
+</tbody></table>
+
+{% if v.company.discovery %}<p class="small muted">Found from the name: website <span class="mono">{{ v.company.discovery.domain }}</span>{% if v.company.discovery.linkedin_evidence %}; LinkedIn accepted because {{ v.company.discovery.linkedin_evidence }}{% endif %}.{% for n in v.company.discovery.notes %} {{ n }}.{% endfor %}</p>{% endif %}
+
+<h3>Promises</h3>
+{% if not v.promises %}<p class="muted">No dated promises found on the homepage, blog or LinkedIn history yet.</p>{% else %}
+<table><thead><tr><th>Promise</th><th>Made</th><th>Due</th><th>Status</th></tr></thead><tbody>
+{% for p in v.promises %}<tr><td><strong>{{ p.what }}</strong><div class="quote small">“{{ p.quote }}”</div>
+{% for e in p.evidence %}<div class="small">Evidence ({{ e.kind }}{% if e.date %}, {{ e.date }}{% endif %}): “{{ e.quote }}” <a href="{{ e.url }}" rel="noopener nofollow">source</a></div>{% endfor %}</td>
+<td class="small">{{ p.first_seen[:10] }}{% if not p.still_on_page %}<br><span class="muted">gone from the page after {{ p.last_seen[:10] }}</span>{% endif %}</td>
+<td class="small">{{ p.deadline or '-' }}{% if p.soft_deadline %}<br><span class="muted">"{{ p.deadline_text }}": six months</span>{% elif p.deadline_text %}<br><span class="muted">"{{ p.deadline_text }}"</span>{% endif %}</td>
+<td><span class="badge {{ {'kept':'nice','missed':'naughty','dropped':'naughty'}.get(p.status, 'neutral') }}">{{ p.status }}</span></td></tr>{% endfor %}
+</tbody></table>{% endif %}
+
+<h3>Timeline</h3>
+{% if not v.events %}<p class="muted">No events yet. {% if vd.status == 'check_twice' %}Not enough verified history yet: check it twice.{% else %}Nothing naughty, nothing nice: the pages held steady.{% endif %}</p>{% endif %}
+<div class="card" {% if not v.events %}hidden{% endif %}>
+{% for e in v.events %}
+<div class="event">
+<div><span class="badge {{ e.label }}">{{ e.label }}</span> <strong>{{ e.reason }}</strong></div>
+<div class="small muted">{{ e.occurred_at[:10] }} · {{ e.kind }} · {{ e.event_type|replace('_',' ') }}{% if e.provisional %} · <em>unconfirmed until the next check agrees</em>{% endif %}</div>
+<div class="receipts">
+<div class="receipt"><div class="small muted">Before{% if e.before_snapshot_id %} · <a href="{{ url_for('naughty_or_nice.snapshot', snapshot_id=e.before_snapshot_id) }}">snapshot</a>{% endif %}</div>
+{% if e.before %}<div class="quote">“{{ e.before.quote }}”</div>{% else %}<div class="small muted">Not on the page.</div>{% endif %}</div>
+<div class="receipt"><div class="small muted">After{% if e.after_snapshot_id %} · <a href="{{ url_for('naughty_or_nice.snapshot', snapshot_id=e.after_snapshot_id) }}">snapshot</a>{% endif %}</div>
+{% if e.after %}<div class="quote">“{{ e.after.quote }}”</div>{% if e.after.url %}<a class="small" href="{{ e.after.url }}" rel="noopener nofollow">source</a>{% endif %}{% else %}<div class="small muted">No longer on the page.</div>{% endif %}</div>
+</div></div>
+{% endfor %}</div>
+<script>
+(function(){const start={{ v.events[0].id if v.events else 0 }};const status="{{ vd.status }}";let n=0;
+if(!document.getElementById('checking').hidden){const t=setInterval(async()=>{n++;if(n>60){clearInterval(t);return}
+const r=await fetch("{{ url_for('naughty_or_nice.company_status', company_id=v.company.id) }}");const j=await r.json();
+if(j.verdict.status!==status||(j.newest_event&&j.newest_event.id!==start)){location.href=location.pathname}},5000)}})();
+</script>
+{% endblock %}

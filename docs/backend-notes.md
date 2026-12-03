@@ -1,3 +1,8 @@
+> **Update (3 Dec):** the Keenable + CREEM engine now lives in `apps/watch` (Python): Time Machine history per page,
+> Keenable page monitors and live reads, Elfred's quote-checked extraction, naughty/nice events, CREEM customer credits
+> and signed receipts. Its JSON API (`/non/api/companies/:id`) already returns dated before/after facts with quotes, so the
+> `history` stage of a scan should read from it instead of re-fetching. The plan below is kept for the scan and live parts.
+
 # Backend plan (apps/api): Henry's map
 
 The contract lives in `packages/shared/src/index.ts`: types (`Scan`, `Claim`, `HistoryDiff`, `ScanEvent`, `LiveEvent`, `PRODUCTS`) plus the endpoint list at the bottom. The web app already talks to exactly these endpoints, so implement them as written and nothing on the UI side changes. API details: `docs/keenable.md`, `docs/creem.md`.

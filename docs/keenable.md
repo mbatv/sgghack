@@ -27,7 +27,9 @@ if (results[0].error) console.log(results[0].error.code);
 ```
 Source: https://docs.keenable.ai/api-reference/fetch-post
 
-UNVERIFIED: the SDK's method names for search and Time Machine. The docs only show the fetch example. Raw `fetch()` against REST is safest, as in the snippets below.
+Checked against `keenable` 0.5.0 (Python): the SDK has `search`, `fetch`, `monitors.*` (create, trigger, runs, …) and `verify_webhook`, but **no Time Machine methods**. `apps/watch` uses the SDK for live reads and monitors and a small REST client for Time Machine (`apps/watch/src/naughty_or_nice/timemachine.py`).
+
+API keys start with `keen_`. A bare UUID is rejected as `401 invalid_api_key: Malformed API key`.
 
 ## Search: `POST /v1/search`
 Request body (only `query` is required):
@@ -130,3 +132,7 @@ GROUP BY 1 ORDER BY COUNT(*) DESC LIMIT 5
 
 ## Monitors
 These are standing queries that collect new matching pages, optionally delivered to a `webhookUrl` (event `monitor.result.found`). The Monitors API is limited to 120 requests per minute per organisation. They aren't needed for the MVP. A possible pitch extra: "watch this company after the scan".
+
+
+### How apps/watch uses Monitors
+Page monitors (`"type": "page"`, `page.url`, `page.watch_for`, `sensitivity: "meaningful"`), one per watched page, on an hourly interval. With a public https URL they call `POST /non/webhooks/keenable` (`monitor.page.changed`, verified with `keenable.verify_webhook`); without one, a poller reads `monitors.runs` every minute. "Check now" calls `monitors.trigger` and does a live read at once.

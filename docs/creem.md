@@ -125,3 +125,10 @@ CREEM has a native credit ledger, which strengthens the "CREEM is central" judgi
 - Credit packs can be products that grant credits automatically on purchase. In that case **don't** also add credits from `checkout.completed` (that would double-count); listen for `credits.granted` instead.
 - Catch: it's keyed by CREEM `customer_id`, which only exists after the first checkout. UNVERIFIED whether an account can be created before a purchase or keyed by our own user id.
 - Recommendation: **keep our own SQLite ledger for the demo** (it works before any purchase and lets us show "3 free reports"). Mention Customer Credits as the production path, or switch to it if time allows. Amounts are sent as strings.
+
+
+## Findings from the live test store (apps/watch, 3 Dec)
+- `default_success_url` and `success_url` must be real URLs: `http://localhost:…` is refused (`default_success_url must be a URL address`). Only set them when the app has a public https address.
+- **Customer credits** (`/v1/customer-credits/accounts/{id}/credit|debit|reverse|balance`) work in test mode. A repeated write with the same `idempotency_key` returns the same transaction. Reversing a transaction twice succeeds without changing the balance.
+- An overdraft is `422` with body `{"error":{"code":"insufficient_balance",…}}`. The Python SDK (`creem` 0.4.0) raises it without the code, so treat any `422` on a debit as "no credits".
+- Without a public URL, create the webhook with `"delivery_mode": "cli"` and drain `GET /v1/webhooks/{id}/events/pending` (ack with `{"status_code": 200}`). `apps/watch` does this in its poller.

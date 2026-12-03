@@ -1,0 +1,30 @@
+{
+  "variant": "v4",
+  "cases": 40,
+  "errors": 0,
+  "mean_case_f1": 0.9872,
+  "ci95": 0.0145,
+  "micro": {
+    "f1": 0.9884,
+    "precision": 0.9929,
+    "recall": 0.9839
+  },
+  "by_kind": {
+    "pricing": 0.974,
+    "homepage": 1.0,
+    "customers": 1.0
+  },
+  "cost_usd": 1.334,
+  "median_latency_s": 2.56,
+  "wall_s": 69.7,
+  "train": {
+    "cases": 40,
+    "mean_case_f1": 0.9872,
+    "ci95": 0.0145,
+    "micro": {
+      "f1": 0.9884,
+      "precision": 0.9929,
+      "recall": 0.9839
+    }
+  }
+}

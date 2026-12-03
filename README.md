@@ -58,6 +58,8 @@ Built in one day at the **Arctic Express Hackathon 2026** (main track: CREEM × 
 apps/
   web/       React + Vite + TS: the site (report, watchlist, receipts, live mode)
   api/       Hono + TS backend (currently a replay server implementing the contract)
+  watch/     the watch engine (Python, changedetection.io plugin): Time Machine history, Monitors,
+             Elfred's quote-checked extraction, promises, CREEM credits and signed receipts → :5055
   glasses/   Ray-Ban Display lens web app (600×600, shows live verdicts)
   mobile/    phone app (placeholder)
 packages/
@@ -83,3 +85,17 @@ npm run dev                              # api :8787 + web :5173
 
 - UI in `apps/web`, backend in `apps/api`. Change shapes only in `packages/shared`, in one commit.
 - `git add` only your own paths, then `git pull --rebase` before pushing.
+
+## apps/watch (Python)
+
+```bash
+cd apps/watch
+uv sync
+cp .env.example .env      # KEENABLE_API_KEY (keen_…), CREEM_API_KEY, ANTHROPIC_API_KEY
+uv run non doctor         # checks every key, spends nothing
+uv run non setup-creem    # creates the CREEM products and webhook (once)
+uv run non serve          # http://localhost:5055/non/
+uv run non seed seed/sponsors.json
+uv run pytest
+```
+See `apps/watch/README.md`.

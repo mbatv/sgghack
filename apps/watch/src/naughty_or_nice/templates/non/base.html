@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Naughty or Nice{% endblock %}</title>
+<style>
+:root{--bg:#f7f5f0;--ink:#1d2321;--muted:#5d6763;--line:#dfdad0;--card:#fff;--naughty:#b3261e;--naughty-bg:#fbeceb;--nice:#1f6f4a;--nice-bg:#e8f4ee;--unknown:#6b6457;--unknown-bg:#efece6;--accent:#1f6f4a}
+@media (prefers-color-scheme:dark){:root{--bg:#111513;--ink:#e9ece9;--muted:#9aa49f;--line:#2a312d;--card:#181d1a;--naughty:#ff8a80;--naughty-bg:#3a1b19;--nice:#7fd3a8;--nice-bg:#16301f;--unknown:#c9c1b2;--unknown-bg:#26241f;--accent:#7fd3a8}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+a{color:inherit}main{max-width:980px;margin:0 auto;padding:28px 20px 64px}
+header.top{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:24px}
+header.top h1{font-size:22px;margin:0;letter-spacing:-.01em}header.top nav a{margin-left:16px;color:var(--muted);text-decoration:none;font-size:14px}header.top nav a:hover{color:var(--ink)}
+.sub{color:var(--muted);margin:4px 0 0;font-size:15px}
+.badge{display:inline-block;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;padding:3px 9px;border-radius:999px}
+.naughty{color:var(--naughty);background:var(--naughty-bg)}.nice{color:var(--nice);background:var(--nice-bg)}.check_twice,.neutral{color:var(--unknown);background:var(--unknown-bg)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:600}
+.meter{width:110px;height:6px;background:var(--line);border-radius:3px;overflow:hidden;display:inline-block;vertical-align:middle;margin-right:8px}.meter span{display:block;height:100%;background:var(--accent)}
+.muted{color:var(--muted)}.small{font-size:13px}.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
+.quote{border-left:3px solid var(--line);padding:2px 0 2px 10px;margin:6px 0;font-size:14px}
+.event{padding:14px 0;border-bottom:1px solid var(--line)}.event:last-child{border-bottom:0}
+.receipts{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px}@media (max-width:640px){.receipts{grid-template-columns:1fr}}
+.receipt{background:var(--bg);border:1px dashed var(--line);border-radius:8px;padding:10px 12px}
+button,.btn{font:inherit;font-weight:600;border:1px solid var(--ink);background:var(--ink);color:var(--bg);border-radius:8px;padding:9px 16px;cursor:pointer;text-decoration:none;display:inline-block}
+.btn.secondary,button.secondary{background:transparent;color:var(--ink)}
+input,textarea{font:inherit;width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+label{display:block;font-size:14px;font-weight:600;margin:14px 0 6px}
+pre{white-space:pre-wrap;word-break:break-word;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;font-size:13px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media (max-width:720px){.grid2{grid-template-columns:1fr}}
+</style>
+</head>
+<body><main>
+<header class="top"><div><h1><a href="{{ url_for('naughty_or_nice.the_list') }}" style="text-decoration:none">🎅 Naughty or Nice</a></h1>
+<p class="sub">Elfred makes a list, checks it twice, and shows you the receipts.</p></div>
+<nav><a href="{{ url_for('naughty_or_nice.the_list') }}">The list</a><a href="{{ url_for('naughty_or_nice.shop') }}">Shop</a><a href="{{ url_for('naughty_or_nice.docs') }}">API</a><a href="/">Watches</a></nav></header>
+{% block body %}{% endblock %}
+</main></body></html>

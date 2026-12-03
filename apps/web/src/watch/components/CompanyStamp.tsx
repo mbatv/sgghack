@@ -4,7 +4,7 @@ import { daysSince, shortDate } from '../format'
 import './watch.css'
 
 // Status stamps from the UX doc: Nice seal with its streak, Changed with its date,
-// NAUGHTY (our demo shop only), Unclear, and Backfilling while history loads.
+// Naughty with its category, Check it Twice (thin history or an unclear change), and Backfilling while history loads.
 export function CompanyStamp({ status, size = 'md' }: { status: CompanyStatus; size?: 'md' | 'lg' }) {
   switch (status.kind) {
     case 'nice':
@@ -31,7 +31,7 @@ export function CompanyStamp({ status, size = 'md' }: { status: CompanyStatus; s
     case 'unclear':
       return (
         <span className={`cstamp cstamp-unclear cstamp-${size}`}>
-          <b>Unclear</b>
+          <b>Check it Twice</b>
           <span>{shortDate(status.on)}</span>
         </span>
       )

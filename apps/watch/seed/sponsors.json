@@ -1,0 +1,7 @@
+[
+  {"name": "CREEM", "pricing": "https://www.creem.io/pricing", "homepage": "https://www.creem.io/", "customers": "https://www.creem.io/"},
+  {"name": "Keenable", "pricing": "https://keenable.ai/pricing", "homepage": "https://keenable.ai/", "customers": "https://keenable.ai/"},
+  {"name": "Verda", "pricing": "https://verda.com/pricing", "homepage": "https://verda.com/", "customers": "https://verda.com/"},
+  {"name": "Lovable", "pricing": "https://lovable.dev/pricing", "homepage": "https://lovable.dev/", "customers": "https://lovable.dev/"},
+  {"name": "Framer", "pricing": "https://www.framer.com/pricing/", "homepage": "https://www.framer.com/", "customers": "https://www.framer.com/"}
+]

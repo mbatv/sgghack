@@ -1,0 +1,1 @@
+Our Free plan is ideal for non-commercial use. The Mini and Basic plans cater to students, freelancers, and small studios. The Pro and Business plans are designed for teams at agencies, startups, and scale-ups who run their full marketing stack on Framer. The Enterprise plan is tailored towards teams that need custom limits, annual billing, and dedicated support.
