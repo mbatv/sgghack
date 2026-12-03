@@ -60,11 +60,12 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
   const [error, setError] = useState<string | null>(null)
 
   const site = normaliseUrl(url)
-  const ready = !!file && !!site && !busy
+  // The website is enough: without a deck Elfred checks the site's own claims and history.
+  const ready = !!site && !busy
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (!file || !site) return
+    if (!site) return
     setBusy(true)
     setError(null)
     try {
@@ -124,7 +125,14 @@ export function Home({ onNeedCredits }: { onNeedCredits: () => void }) {
                 <button className="btn scan-btn" type="submit" disabled={!ready}>
                   {busy ? copy.scanning : 'Run diligence'} <ArrowRight size={18} aria-hidden="true" />
                 </button>
-                <p className="field-hint">{error ?? 'Uses 1 report credit'}</p>
+                <p className="field-hint">
+                  {error ??
+                    (!site
+                      ? 'Add the company’s website to start'
+                      : file
+                        ? 'Uses 1 report credit'
+                        : 'Website-only check · uses 1 report credit')}
+                </p>
               </div>
             </motion.form>
           </div>

@@ -91,7 +91,7 @@ export const PRODUCTS: Record<Product, { name: string; priceEur: number; credits
 }
 
 // Endpoints (all JSON unless noted; every request sends header `x-user-id`):
-// POST /api/scans            multipart { deck: PDF, url }  -> { scanId } | 402 { error: 'no_credits' }
+// POST /api/scans            multipart { deck?: PDF, url }  (no deck = website-only check)  -> { scanId } | 402 { error: 'no_credits' }
 // GET  /api/scans/:id/events SSE stream of ScanEvent (user id comes as ?uid=, EventSource cannot send headers)
 // GET  /api/scans/:id        -> Scan
 // GET  /api/me               -> { credits: number }

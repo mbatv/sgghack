@@ -7,7 +7,7 @@ export interface Me {
 }
 
 export interface Api {
-  startScan(deck: File, url: string): Promise<{ scanId: string } | { error: 'no_credits' }>
+  startScan(deck: File | null, url: string): Promise<{ scanId: string } | { error: 'no_credits' }> // no deck = website-only check
   subscribe(scanId: string, onEvent: (e: ScanEvent) => void): () => void
   getScan(scanId: string): Promise<Scan>
   getMe(): Promise<Me>
@@ -68,7 +68,7 @@ function sse<E>(url: string, onEvent: (e: E) => void, onDrop: () => void): () =>
 const realApi: Api = {
   async startScan(deck, url) {
     const body = new FormData()
-    body.append('deck', deck)
+    if (deck) body.append('deck', deck)
     body.append('url', url)
     const res = await fetch('/api/scans', { method: 'POST', body, headers: { 'x-user-id': userId() } })
     if (res.status === 402) return { error: 'no_credits' }

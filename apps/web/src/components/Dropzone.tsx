@@ -61,7 +61,7 @@ export function Dropzone({ file, onFile }: { file: File | null; onFile: (f: File
         )}
       </button>
       <p id="dropzone-hint" className={`field-hint${error ? ' is-error' : ''}`}>
-        {error ?? `PDF, up to ${MAX_MB} MB`}
+        {error ?? `Optional. PDF, up to ${MAX_MB} MB`}
       </p>
       <input
         ref={input}

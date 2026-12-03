@@ -132,7 +132,9 @@ app.post('/api/scans', async (c) => {
   const body = await c.req.parseBody()
   const deck = body.deck
   const url = typeof body.url === 'string' ? body.url : ''
-  if (!(deck instanceof File) || deck.size > 25 * 1024 * 1024) return c.json({ error: 'bad_deck' }, 400)
+  // The deck is optional: without one the scan checks the website's own claims and history.
+  if (deck !== undefined && (!(deck instanceof File) || deck.size > 25 * 1024 * 1024)) return c.json({ error: 'bad_deck' }, 400)
+  if (!url) return c.json({ error: 'no_url' }, 400)
   user(id)
   const spent = db.prepare('UPDATE users SET credits = credits - 1 WHERE id = ? AND credits > 0').run(id)
   if (spent.changes === 0) return c.json({ error: 'no_credits' }, 402)
